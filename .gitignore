@@ -1,0 +1,11 @@
+# dependências e build do client
+lime-client/node_modules/
+lime-client/dist/
+
+# bancos SQLite locais
+*.db
+*.db-wal
+*.db-shm
+
+# binários locais
+lime-server/lime-server
