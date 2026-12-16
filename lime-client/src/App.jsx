@@ -1,29 +1,30 @@
 import { useEffect, useState } from 'react'
 import { Moon, Sun } from 'lucide-react'
 import Dock from './components/Dock.jsx'
-import { navigate, useRoute } from './lib/router.js'
+import { navigate, normalizeLegacyHash, useRoute } from './lib/router.js'
 import CrmPage from './pages/CrmPage.jsx'
-import ExternalPage from './pages/ExternalPage.jsx'
-import WorkshopPage from './pages/WorkshopPage.jsx'
-import StorePage from './pages/StorePage.jsx'
+import ActivitiesPage from './pages/ActivitiesPage.jsx'
 import DashboardPage from './pages/DashboardPage.jsx'
 
 const PAGES = {
   crm: CrmPage,
-  external: ExternalPage,
-  workshop: WorkshopPage,
-  store: StorePage,
+  activities: ActivitiesPage,
   dashboard: DashboardPage,
 }
 
 export default function App() {
   const route = useRoute()
+  const page = route.split('/')[0]
   const [mode, setMode] = useState(() => document.documentElement.dataset.mode || 'dark')
 
   useEffect(() => {
     document.documentElement.dataset.mode = mode
     localStorage.setItem('lime-mode', mode)
   }, [mode])
+
+  useEffect(() => {
+    normalizeLegacyHash()
+  }, [])
 
   return (
     <div className="flex h-full flex-col overflow-hidden">
@@ -33,8 +34,8 @@ export default function App() {
         {Object.entries(PAGES).map(([id, Page]) => (
           <div
             key={id}
-            className={id === route ? 'flex min-h-0 flex-1 overflow-hidden' : 'hidden'}
-            aria-hidden={id !== route}
+            className={id === page ? 'flex min-h-0 flex-1 overflow-hidden' : 'hidden'}
+            aria-hidden={id !== page}
           >
             <Page />
           </div>
@@ -50,7 +51,7 @@ export default function App() {
         </button>
       </div>
 
-      <Dock active={route} onChange={navigate} />
+      <Dock active={page} onChange={navigate} />
     </div>
   )
 }

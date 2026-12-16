@@ -1,10 +1,8 @@
-import { Contact, LayoutDashboard, MapPin, Store, Wrench } from 'lucide-react'
+import { ClipboardList, Contact, LayoutDashboard } from 'lucide-react'
 
 export const TABS = [
   { id: 'crm', label: 'CRM', icon: Contact },
-  { id: 'external', label: 'Atividades externas', icon: MapPin },
-  { id: 'workshop', label: 'Oficina', icon: Wrench },
-  { id: 'store', label: 'Loja', icon: Store },
+  { id: 'activities', label: 'Atividades', icon: ClipboardList },
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
 ]
 

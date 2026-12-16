@@ -38,11 +38,7 @@ function loadColumns(storageKey) {
   }
 }
 
-export default function KanbanBoard({
-  storageKey = 'lime-kanban',
-  title = 'Quadro',
-  subtitle = 'Quadro de acompanhamento',
-}) {
+export default function KanbanBoard({ storageKey = 'lime-kanban' }) {
   const [columns, setColumns] = useState(() => loadColumns(storageKey))
   const [addingCard, setAddingCard] = useState(null)
   const [cardText, setCardText] = useState('')
@@ -154,13 +150,6 @@ export default function KanbanBoard({
 
   return (
     <main className="flex min-h-0 flex-1 flex-col bg-app">
-      <header className="flex h-[52px] shrink-0 items-center border-b border-line bg-surface px-4">
-        <div>
-          <h2 className="text-[13px] font-semibold text-text">{title}</h2>
-          <p className="text-[11px] text-text-2">{subtitle}</p>
-        </div>
-      </header>
-
       <div className="flex min-h-0 flex-1 gap-3 overflow-x-auto p-4">
         {columns.map((col) => (
           <section
