@@ -1,6 +1,5 @@
-import { Wrench } from 'lucide-react'
-import Placeholder from '../components/Placeholder.jsx'
+import KanbanBoard from '../components/KanbanBoard.jsx'
 
 export default function WorkshopPage() {
-  return <Placeholder title="Oficina" icon={Wrench} />
+  return <KanbanBoard storageKey="lime-kanban-oficina" title="Oficina" subtitle="Quadro da oficina" />
 }

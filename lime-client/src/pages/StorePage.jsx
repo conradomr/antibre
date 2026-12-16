@@ -1,6 +1,5 @@
-import { Store } from 'lucide-react'
-import Placeholder from '../components/Placeholder.jsx'
+import KanbanBoard from '../components/KanbanBoard.jsx'
 
 export default function StorePage() {
-  return <Placeholder title="Loja" icon={Store} />
+  return <KanbanBoard storageKey="lime-kanban-loja" title="Loja" subtitle="Quadro da loja" />
 }

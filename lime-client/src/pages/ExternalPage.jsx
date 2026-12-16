@@ -1,6 +1,5 @@
-import { MapPin } from 'lucide-react'
-import Placeholder from '../components/Placeholder.jsx'
+import KanbanBoard from '../components/KanbanBoard.jsx'
 
 export default function ExternalPage() {
-  return <Placeholder title="Atividades externas" icon={MapPin} />
+  return <KanbanBoard storageKey="lime-kanban" title="Atividades externas" subtitle="Quadro de acompanhamento" />
 }
