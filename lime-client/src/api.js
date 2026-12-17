@@ -41,3 +41,13 @@ export const fetchMessages = (chat) =>
 export const sendMessage = (chat, text) => postJSON('/api/send', { chat, text })
 
 export const avatarUrl = (chat) => `${PREFIX}/api/avatar?chat=${encodeURIComponent(chat)}`
+
+export const fetchClients = ({ query = '', limit = 50, offset = 0 } = {}) => {
+  const params = new URLSearchParams()
+  if (query) params.set('q', query)
+  params.set('limit', String(limit))
+  params.set('offset', String(offset))
+  return request(`/api/clients?${params}`)
+}
+
+export const fetchClientProfile = (id) => request(`/api/clients/${encodeURIComponent(id)}/profile`)

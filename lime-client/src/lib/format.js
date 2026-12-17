@@ -44,3 +44,24 @@ export function shortJid(id) {
 export function chatTitle(chat) {
   return chat?.name || shortJid(chat?.id) || 'Contato'
 }
+
+// "51999982791" -> "(51) 99998-2791" (também aceita +55 na frente)
+export function fmtPhone(raw) {
+  let digits = String(raw || '').replace(/\D/g, '')
+  if ((digits.length === 13 || digits.length === 12) && digits.startsWith('55')) digits = digits.slice(2)
+  if (digits.length === 11) return `(${digits.slice(0, 2)}) ${digits.slice(2, 7)}-${digits.slice(7)}`
+  if (digits.length === 10) return `(${digits.slice(0, 2)}) ${digits.slice(2, 6)}-${digits.slice(6)}`
+  return raw || ''
+}
+
+export function fmtMoney(value) {
+  return (Number(value) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+}
+
+// datas vindas do banco são ISO ("2026-12-01T09:00:00")
+export function fmtDate(iso) {
+  if (!iso) return ''
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return iso
+  return date.toLocaleDateString('pt-BR')
+}
