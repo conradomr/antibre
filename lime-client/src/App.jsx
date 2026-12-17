@@ -5,11 +5,13 @@ import LoginScreen from './components/LoginScreen.jsx'
 import { fetchMe } from './api.js'
 import { navigate, normalizeLegacyHash, useRoute } from './lib/router.js'
 import CrmPage from './pages/CrmPage.jsx'
+import ClientsPage from './pages/ClientsPage.jsx'
 import ActivitiesPage from './pages/ActivitiesPage.jsx'
 import DashboardPage from './pages/DashboardPage.jsx'
 
 const PAGES = {
   crm: CrmPage,
+  clients: ClientsPage,
   activities: ActivitiesPage,
   dashboard: DashboardPage,
 }

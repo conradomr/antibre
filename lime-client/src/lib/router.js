@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 
-export const ROUTES = ['crm', 'activities', 'dashboard']
+export const ROUTES = ['crm', 'clients', 'activities', 'dashboard']
 
 // rotas antigas (abas separadas) redirecionam para os espaços equivalentes
 const LEGACY = {

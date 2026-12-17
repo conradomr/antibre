@@ -1,8 +1,9 @@
-import { ClipboardList, LayoutDashboard, MessageCircle } from 'lucide-react'
+import { ClipboardList, LayoutDashboard, MessageCircle, Users } from 'lucide-react'
 
 export const TABS = [
   { id: 'crm', label: 'CRM', icon: MessageCircle },
   { id: 'activities', label: 'Atividades', icon: ClipboardList },
+  { id: 'clients', label: 'Clientes', icon: Users },
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
 ]
 
