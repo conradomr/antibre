@@ -23,12 +23,27 @@ const (
 
 func (a *App) router() http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /api/status", a.handleStatus)
-	mux.HandleFunc("GET /api/qr.png", a.handleQR)
-	mux.HandleFunc("GET /api/chats", a.handleChats)
-	mux.HandleFunc("GET /api/messages", a.handleMessages)
-	mux.HandleFunc("POST /api/send", a.handleSend)
-	mux.HandleFunc("GET /api/avatar", a.handleAvatar)
+
+	// autenticação (abertas)
+	mux.HandleFunc("GET /api/me", a.handleMe)
+	mux.HandleFunc("POST /api/setup", a.handleSetup)
+	mux.HandleFunc("POST /api/login", a.handleLogin)
+	mux.HandleFunc("POST /api/logout", a.handleLogout)
+
+	// área autenticada
+	mux.HandleFunc("GET /api/users", a.requireAuth(a.handleUsersList))
+	mux.HandleFunc("POST /api/users", a.requireAuth(a.handleUsersCreate))
+	mux.HandleFunc("DELETE /api/users", a.requireAuth(a.handleUsersDelete))
+	mux.HandleFunc("GET /api/status", a.requireAuth(a.handleStatus))
+	mux.HandleFunc("GET /api/qr.png", a.requireAuth(a.handleQR))
+	mux.HandleFunc("POST /api/whatsapp/logout", a.requireAuth(a.handleWhatsAppLogout))
+	mux.HandleFunc("GET /api/chats", a.requireAuth(a.handleChats))
+	mux.HandleFunc("GET /api/messages", a.requireAuth(a.handleMessages))
+	mux.HandleFunc("POST /api/send", a.requireAuth(a.handleSend))
+	mux.HandleFunc("GET /api/avatar", a.requireAuth(a.handleAvatar))
+
+	// páginas
+	mux.HandleFunc("GET /admin", a.handleAdmin)
 	mux.Handle("/", http.FileServer(http.Dir(webDir())))
 	return noStore(mux)
 }
@@ -192,6 +207,21 @@ func (a *App) handleAvatar(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", image.ContentType)
 	_, _ = w.Write(image.Data)
+}
+
+// handleWhatsAppLogout desparea o aparelho; o loginLoop volta a gerar QR
+// para um novo pareamento.
+func (a *App) handleWhatsAppLogout(w http.ResponseWriter, r *http.Request) {
+	a.setQR("")
+	if a.client.IsLoggedIn() {
+		if err := a.client.Logout(r.Context()); err != nil {
+			log.Printf("desconectar WhatsApp: %v", err)
+			http.Error(w, err.Error(), http.StatusBadGateway)
+			return
+		}
+	}
+	go a.loginLoop()
+	writeJSON(w, http.StatusOK, map[string]any{"connected": false})
 }
 
 // parseChatJID recusa JIDs sem servidor ou de servidores desconhecidos.

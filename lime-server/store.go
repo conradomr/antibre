@@ -32,6 +32,11 @@ CREATE TABLE IF NOT EXISTS avatars (
 	data         BLOB,
 	fetched_at   BIGINT NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS users (
+	username      TEXT PRIMARY KEY,
+	password_hash TEXT NOT NULL,
+	created_at    BIGINT NOT NULL DEFAULT 0
+);
 `
 
 func sqliteDSN(path string) string {

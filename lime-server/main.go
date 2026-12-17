@@ -25,6 +25,7 @@ type App struct {
 	client *whatsmeow.Client
 	db     *sql.DB
 	ctx    context.Context
+	auth   *authState
 
 	qrMu sync.RWMutex
 	qr   string
@@ -58,7 +59,7 @@ func main() {
 	}
 
 	client := whatsmeow.NewClient(deviceStore, waLog.Stdout("Client", "INFO", true))
-	app := &App{client: client, db: db, ctx: ctx}
+	app := &App{client: client, db: db, ctx: ctx, auth: newAuthState()}
 	client.AddEventHandler(app.handleEvent)
 
 	if client.Store.ID != nil {
