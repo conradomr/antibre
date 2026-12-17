@@ -41,6 +41,9 @@ func (a *App) router() http.Handler {
 	mux.HandleFunc("GET /api/messages", a.requireAuth(a.handleMessages))
 	mux.HandleFunc("POST /api/send", a.requireAuth(a.handleSend))
 	mux.HandleFunc("GET /api/avatar", a.requireAuth(a.handleAvatar))
+	mux.HandleFunc("GET /api/clients", a.requireAuth(a.handleClientsList))
+	mux.HandleFunc("GET /api/clients/filters", a.requireAuth(a.handleClientFilters))
+	mux.HandleFunc("GET /api/clients/{id}/profile", a.requireAuth(a.handleClientProfile))
 
 	// páginas
 	mux.HandleFunc("GET /admin", a.handleAdmin)
