@@ -2,10 +2,36 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { fetchChats, fetchMessages, fetchStatus, sendMessage } from '../api.js'
 import Sidebar from '../components/Sidebar.jsx'
 import ChatView from '../components/ChatView.jsx'
-import QRScreen from '../components/QRScreen.jsx'
+import { adminUrl } from '../components/LoginScreen.jsx'
+
+// Tela exibida quando o usuário está logado mas o WhatsApp não está pareado.
+function DisconnectedScreen() {
+  return (
+    <main className="flex flex-1 flex-col items-center justify-center gap-3 bg-app p-8 text-center">
+      <h2 className="text-[15px] font-semibold tracking-tight text-text">WhatsApp desconectado</h2>
+      <p className="max-w-xs text-[12.5px] leading-relaxed text-text-2">
+        Pareie o celular pela página administrativa para voltar a usar o CRM.
+      </p>
+      <a
+        href={adminUrl()}
+        className="rounded-[10px] bg-accent px-4 py-2 text-[12.5px] font-semibold text-white transition-opacity hover:opacity-90"
+      >
+        Abrir administração
+      </a>
+    </main>
+  )
+}
+
+function LoadingScreen() {
+  return (
+    <div className="flex flex-1 items-center justify-center bg-app">
+      <span className="h-3 w-3 animate-pulse rounded-full bg-accent" />
+    </div>
+  )
+}
 
 export default function CrmPage() {
-  // null = ainda não sabemos (evita piscar o QR antes da primeira resposta)
+  // null = ainda não sabemos (evita piscar a desconexão antes da primeira resposta)
   const [status, setStatus] = useState(null)
   const [chats, setChats] = useState([])
   const [selected, setSelected] = useState(null)
@@ -13,7 +39,7 @@ export default function CrmPage() {
   const selectedRef = useRef(null)
   selectedRef.current = selected
 
-  // status (QR / conexão)
+  // status (conexão do WhatsApp)
   useEffect(() => {
     let stop = false
     const tick = async () => {
@@ -88,15 +114,11 @@ export default function CrmPage() {
   }, [])
 
   if (!status) {
-    return (
-      <div className="flex flex-1 items-center justify-center bg-app">
-        <span className="h-3 w-3 animate-pulse rounded-full bg-accent" />
-      </div>
-    )
+    return <LoadingScreen />
   }
 
   if (!status.connected) {
-    return <QRScreen hasQR={Boolean(status.qr)} />
+    return <DisconnectedScreen />
   }
 
   return (

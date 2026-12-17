@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Moon, Sun } from 'lucide-react'
 import Dock from './components/Dock.jsx'
+import LoginScreen from './components/LoginScreen.jsx'
+import { fetchMe } from './api.js'
 import { navigate, normalizeLegacyHash, useRoute } from './lib/router.js'
 import CrmPage from './pages/CrmPage.jsx'
 import ActivitiesPage from './pages/ActivitiesPage.jsx'
@@ -12,10 +14,20 @@ const PAGES = {
   dashboard: DashboardPage,
 }
 
+function LoadingScreen() {
+  return (
+    <div className="flex h-full items-center justify-center bg-app">
+      <span className="h-3 w-3 animate-pulse rounded-full bg-accent" />
+    </div>
+  )
+}
+
 export default function App() {
   const route = useRoute()
   const page = route.split('/')[0]
   const [mode, setMode] = useState(() => document.documentElement.dataset.mode || 'dark')
+  // null = ainda não sabemos; { auth, user?, needsSetup? } = resposta de /api/me
+  const [me, setMe] = useState(null)
 
   useEffect(() => {
     document.documentElement.dataset.mode = mode
@@ -25,6 +37,38 @@ export default function App() {
   useEffect(() => {
     normalizeLegacyHash()
   }, [])
+
+  // sessão: quem somos / se já há usuário cadastrado
+  useEffect(() => {
+    let stop = false
+    fetchMe()
+      .then((data) => {
+        if (!stop) setMe(data)
+      })
+      .catch(() => {
+        if (!stop) setMe({ auth: false, needsSetup: false })
+      })
+    return () => {
+      stop = true
+    }
+  }, [])
+
+  // qualquer 401 derruba para a tela de login
+  useEffect(() => {
+    const onUnauthorized = () =>
+      setMe((current) => (current?.auth ? { auth: false, needsSetup: false } : current))
+    window.addEventListener('lime:unauthorized', onUnauthorized)
+    return () => window.removeEventListener('lime:unauthorized', onUnauthorized)
+  }, [])
+
+  if (!me) {
+    return <LoadingScreen />
+  }
+
+  // Sem sessão: só a tela de login, sem dock nem navegação.
+  if (!me.auth) {
+    return <LoginScreen needsSetup={Boolean(me.needsSetup)} onLoggedIn={setMe} />
+  }
 
   return (
     <div className="flex h-full flex-col overflow-hidden">
