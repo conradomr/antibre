@@ -63,8 +63,8 @@
   }
 </script>
 
-<div class="flex w-full flex-col gap-4 {connected ? 'h-[80vh] max-w-5xl' : 'max-w-md'}">
-  <header class="flex items-center justify-between">
+<div class="flex w-full flex-col {connected ? 'h-dvh' : 'mx-auto h-dvh max-w-md justify-center gap-4 px-4 py-8'}">
+  <header class="flex items-center justify-between {connected ? 'border-b border-slate-800 px-4 py-3 md:px-6' : ''}">
     <div>
       <h1 class="text-lg font-semibold">Antibre Messenger</h1>
       <p class="text-xs text-slate-400">Conectado como {user}</p>

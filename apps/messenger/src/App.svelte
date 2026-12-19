@@ -29,7 +29,7 @@
   }
 </script>
 
-<main class="flex min-h-screen items-center justify-center bg-slate-950 px-4 text-slate-100">
+<main class="bg-slate-950 text-slate-100 {me?.auth ? 'h-dvh w-full' : 'flex min-h-screen items-center justify-center px-4'}">
   {#if me === null}
     <p class="animate-pulse text-sm text-slate-400">Carregando…</p>
   {:else if !me.auth}

@@ -80,8 +80,8 @@
   }
 </script>
 
-<div class="flex min-h-0 flex-1 overflow-hidden rounded-2xl border border-slate-800 bg-slate-900">
-  <aside class="flex w-72 shrink-0 flex-col border-r border-slate-800">
+<div class="flex min-h-0 flex-1 overflow-hidden bg-slate-900">
+  <aside class="flex w-72 shrink-0 flex-col border-r border-slate-800 md:w-80">
     <h2 class="border-b border-slate-800 px-4 py-3 text-sm font-semibold">Conversas</h2>
     <ul class="min-h-0 flex-1 overflow-y-auto">
       {#each chats as chat (chat.id)}
