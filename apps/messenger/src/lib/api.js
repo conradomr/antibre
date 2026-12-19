@@ -34,3 +34,10 @@ export const logout = () => postJSON('/api/logout')
 export const fetchStatus = () => request('/api/status')
 
 export const whatsappLogout = () => postJSON('/api/whatsapp/logout')
+
+export const fetchChats = () => request('/api/chats')
+
+export const fetchMessages = (chat, limit = 200) =>
+  request(`/api/messages?chat=${encodeURIComponent(chat)}&limit=${limit}`)
+
+export const sendMessage = (chat, text) => postJSON('/api/send', { chat, text })

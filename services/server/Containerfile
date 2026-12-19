@@ -1,0 +1,12 @@
+# Server da Antibre em Alpine, para rodar via podman.
+FROM alpine:latest
+
+RUN apk add --no-cache ca-certificates go git
+
+WORKDIR /src
+COPY . .
+
+RUN go mod tidy && CGO_ENABLED=0 go build -o /usr/local/bin/antibre-server .
+
+EXPOSE 8787
+CMD ["antibre-server"]
