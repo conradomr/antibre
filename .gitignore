@@ -1,6 +1,6 @@
-# dependências e build do client
-lime-client/node_modules/
-lime-client/dist/
+# dependências e build do messenger
+apps/messenger/node_modules/
+apps/messenger/dist/
 
 # bancos SQLite locais
 *.db
@@ -8,4 +8,4 @@ lime-client/dist/
 *.db-shm
 
 # binários locais
-lime-server/lime-server
+services/server/server
