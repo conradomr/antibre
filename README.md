@@ -17,3 +17,9 @@ dependencies, build, deploy and release cycle.
 
 Shared code (if needed) lives in `packages/`. Releases are tagged per app,
 e.g. `messenger@1.2.0`.
+
+## Licenses
+
+- Code: [MIT](LICENSE)
+- Banner photo: Elijah Pilchard · Unsplash License
+
