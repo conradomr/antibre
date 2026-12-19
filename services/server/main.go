@@ -26,8 +26,7 @@ type App struct {
 	client      *whatsmeow.Client
 	waContainer *sqlstore.Container
 
-	qrMu sync.RWMutex
-	qr   string
+	qr *qrHub
 
 	loginMu sync.Mutex
 }
@@ -48,7 +47,7 @@ func main() {
 		log.Fatalf("migrations: %v", err)
 	}
 
-	app := &App{cfg: cfg, db: db, ctx: ctx, auth: newAuthState()}
+	app := &App{cfg: cfg, db: db, ctx: ctx, auth: newAuthState(), qr: newQRHub()}
 	if err := app.startWhatsApp(ctx); err != nil {
 		log.Fatalf("whatsapp: %v", err)
 	}

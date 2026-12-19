@@ -82,10 +82,13 @@ func (a *App) loginLoop() {
 				a.setQR(event.Code)
 			case "success":
 				success = true
+				a.qr.publish(qrEvent{Type: "paired"})
 				log.Println("login concluído")
 			case "timeout":
+				a.qr.publish(qrEvent{Type: "timeout"})
 				log.Println("QR expirou, gerando um novo...")
 			case "error":
+				a.qr.publish(qrEvent{Type: "error"})
 				log.Printf("erro no pareamento: %v", event.Error)
 			}
 		}
@@ -99,15 +102,11 @@ func (a *App) loginLoop() {
 }
 
 func (a *App) setQR(code string) {
-	a.qrMu.Lock()
-	a.qr = code
-	a.qrMu.Unlock()
+	a.qr.setCode(code)
 }
 
 func (a *App) currentQR() string {
-	a.qrMu.RLock()
-	defer a.qrMu.RUnlock()
-	return a.qr
+	return a.qr.current()
 }
 
 func (a *App) handleEvent(event any) {

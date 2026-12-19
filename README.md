@@ -5,7 +5,7 @@ dependencies, build, deploy and release cycle.
 
 | Path | What it is | Stack |
 | --- | --- | --- |
-| `apps/messenger/` | Messaging app | React + Vite + Tailwind |
+| `apps/messenger/` | Messaging app | Svelte + Vite + Tailwind |
 | `apps/field/` | Field app (in progress) | — |
 | `apps/field-app/` | Field app (in progress) | — |
 | `services/server/` | API / backend | Go |

@@ -1,0 +1,36 @@
+const PREFIX = import.meta.env.VITE_API_BASE || ''
+
+async function request(path, options = {}) {
+  const res = await fetch(PREFIX + path, { cache: 'no-store', ...options })
+  if (res.status === 401) {
+    // avisa a aplicação para voltar à tela de login
+    window.dispatchEvent(new Event('antibre:unauthorized'))
+    const text = (await res.text()).trim()
+    throw new Error(text || 'Não autenticado')
+  }
+  if (!res.ok) {
+    const text = (await res.text()).trim()
+    throw new Error(text || `Erro ${res.status}`)
+  }
+  return res.status === 204 ? null : res.json()
+}
+
+function postJSON(path, body = {}) {
+  return request(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+}
+
+export const fetchMe = () => request('/api/me')
+
+export const login = (user, password) => postJSON('/api/login', { user, password })
+
+export const setup = (user, password) => postJSON('/api/setup', { user, password })
+
+export const logout = () => postJSON('/api/logout')
+
+export const fetchStatus = () => request('/api/status')
+
+export const whatsappLogout = () => postJSON('/api/whatsapp/logout')

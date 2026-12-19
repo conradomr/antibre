@@ -10,7 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/skip2/go-qrcode"
 	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/types"
 )
@@ -37,7 +36,7 @@ func (a *App) router() http.Handler {
 	mux.HandleFunc("POST /api/users", a.requireAuth(a.handleUsersCreate))
 	mux.HandleFunc("DELETE /api/users", a.requireAuth(a.handleUsersDelete))
 	mux.HandleFunc("GET /api/status", a.requireAuth(a.handleStatus))
-	mux.HandleFunc("GET /api/qr.png", a.requireAuth(a.handleQR))
+	mux.HandleFunc("GET /api/whatsapp/qr", a.requireAuth(a.handleWhatsAppQR))
 	mux.HandleFunc("POST /api/whatsapp/logout", a.requireAuth(a.handleWhatsAppLogout))
 	mux.HandleFunc("GET /api/chats", a.requireAuth(a.handleChats))
 	mux.HandleFunc("GET /api/messages", a.requireAuth(a.handleMessages))
@@ -93,19 +92,57 @@ func (a *App) handleStatus(w http.ResponseWriter, _ *http.Request) {
 	})
 }
 
-func (a *App) handleQR(w http.ResponseWriter, _ *http.Request) {
-	code := a.currentQR()
-	if code == "" {
-		http.Error(w, "sem QR disponível", http.StatusNotFound)
+// handleWhatsAppQR transmite o estado do pareamento por SSE; quem desenha o
+// QR é o messenger.
+func (a *App) handleWhatsAppQR(w http.ResponseWriter, r *http.Request) {
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		http.Error(w, "streaming não suportado", http.StatusInternalServerError)
 		return
 	}
-	png, err := qrcode.Encode(code, qrcode.Medium, 320)
-	if err != nil {
-		serverError(w, err)
-		return
+
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Connection", "keep-alive")
+	w.Header().Set("X-Accel-Buffering", "no")
+	w.WriteHeader(http.StatusOK)
+
+	events, unsubscribe := a.qr.subscribe()
+	defer unsubscribe()
+
+	controller := http.NewResponseController(w)
+	heartbeat := time.NewTicker(15 * time.Second)
+	defer heartbeat.Stop()
+
+	send := func(event qrEvent) bool {
+		payload, err := json.Marshal(event)
+		if err != nil {
+			return false
+		}
+		_ = controller.SetWriteDeadline(time.Now().Add(30 * time.Second))
+		if _, err := fmt.Fprintf(w, "data: %s\n\n", payload); err != nil {
+			return false
+		}
+		flusher.Flush()
+		return true
 	}
-	w.Header().Set("Content-Type", "image/png")
-	_, _ = w.Write(png)
+
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case event := <-events:
+			if !send(event) {
+				return
+			}
+		case <-heartbeat.C:
+			_ = controller.SetWriteDeadline(time.Now().Add(30 * time.Second))
+			if _, err := fmt.Fprint(w, ": heartbeat\n\n"); err != nil {
+				return
+			}
+			flusher.Flush()
+		}
+	}
 }
 
 func (a *App) handleChats(w http.ResponseWriter, r *http.Request) {
