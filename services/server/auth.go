@@ -1,4 +1,4 @@
-// Autenticação por sessão: usuários ficam no SQLite (senha com bcrypt) e as
+// Autenticação por sessão: usuários ficam no Postgres (senha com bcrypt) e as
 // sessões ativas em memória, referenciadas por um cookie HttpOnly.
 package main
 
@@ -17,7 +17,7 @@ import (
 )
 
 const (
-	sessionCookie = "lime_session"
+	sessionCookie = "antibre_session"
 	sessionTTL    = 7 * 24 * time.Hour
 	maxLoginFails = 5
 	loginLockout  = 30 * time.Second
@@ -119,7 +119,7 @@ func (a *App) countUsers(ctx context.Context) (int, error) {
 func (a *App) userExists(ctx context.Context, username string) (bool, error) {
 	var n int
 	err := a.db.QueryRowContext(ctx,
-		`SELECT COUNT(*) FROM users WHERE username = ?`, username).Scan(&n)
+		`SELECT COUNT(*) FROM users WHERE username = $1`, username).Scan(&n)
 	return n > 0, err
 }
 
@@ -129,8 +129,8 @@ func (a *App) createUser(ctx context.Context, username, password string) error {
 		return err
 	}
 	_, err = a.db.ExecContext(ctx,
-		`INSERT INTO users (username, password_hash, created_at) VALUES (?, ?, ?)`,
-		username, string(hash), time.Now().Unix())
+		`INSERT INTO users (username, password_hash) VALUES ($1, $2)`,
+		username, string(hash))
 	return err
 }
 
@@ -153,14 +153,14 @@ func (a *App) listUsers(ctx context.Context) ([]string, error) {
 }
 
 func (a *App) deleteUser(ctx context.Context, username string) error {
-	_, err := a.db.ExecContext(ctx, `DELETE FROM users WHERE username = ?`, username)
+	_, err := a.db.ExecContext(ctx, `DELETE FROM users WHERE username = $1`, username)
 	return err
 }
 
 func (a *App) checkCredentials(ctx context.Context, username, password string) bool {
 	var hash string
 	err := a.db.QueryRowContext(ctx,
-		`SELECT password_hash FROM users WHERE username = ?`, username).Scan(&hash)
+		`SELECT password_hash FROM users WHERE username = $1`, username).Scan(&hash)
 	if err != nil {
 		return false
 	}
@@ -191,6 +191,7 @@ func (a *App) startSession(w http.ResponseWriter, user string) {
 		Value:    a.auth.create(user),
 		Path:     "/",
 		HttpOnly: true,
+		Secure:   a.cfg.CookieSecure,
 		SameSite: http.SameSiteStrictMode,
 		MaxAge:   int(sessionTTL.Seconds()),
 	})
@@ -335,6 +336,7 @@ func (a *App) handleLogout(w http.ResponseWriter, r *http.Request) {
 		Value:    "",
 		Path:     "/",
 		HttpOnly: true,
+		Secure:   a.cfg.CookieSecure,
 		SameSite: http.SameSiteStrictMode,
 		MaxAge:   -1,
 	})

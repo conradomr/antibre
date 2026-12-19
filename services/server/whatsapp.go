@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"log"
 	"strings"
@@ -9,9 +10,48 @@ import (
 
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/proto/waE2E"
+	"go.mau.fi/whatsmeow/store/sqlstore"
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
+	waLog "go.mau.fi/whatsmeow/util/log"
 )
+
+// startWhatsApp abre a sessão do whatsmeow no Postgres e conecta (ou inicia o
+// pareamento por QR).
+func (a *App) startWhatsApp(ctx context.Context) error {
+	waDB, err := sql.Open("pgx", a.cfg.DatabaseURL)
+	if err != nil {
+		return fmt.Errorf("abrir banco do whatsmeow: %w", err)
+	}
+	container := sqlstore.NewWithDB(waDB, "postgres", waLog.Stdout("Database", "WARN", true))
+	// NewWithDB não roda Upgrade sozinho.
+	if err := container.Upgrade(ctx); err != nil {
+		container.Close()
+		return fmt.Errorf("migrar esquema do whatsmeow: %w", err)
+	}
+
+	deviceStore, err := container.GetFirstDevice(ctx)
+	if err != nil {
+		container.Close()
+		return fmt.Errorf("carregar dispositivo: %w", err)
+	}
+
+	client := whatsmeow.NewClient(deviceStore, waLog.Stdout("Client", "INFO", true))
+	client.AddEventHandler(a.handleEvent)
+
+	a.client = client
+	a.waContainer = container
+
+	if client.Store.ID != nil {
+		log.Printf("sessão encontrada: %s", client.Store.ID)
+		if err := client.Connect(); err != nil {
+			log.Printf("erro ao conectar com sessão salva: %v", err)
+		}
+	} else {
+		go a.loginLoop()
+	}
+	return nil
+}
 
 // loginLoop mantém o canal de QR aberto até o pareamento concluir.
 func (a *App) loginLoop() {
@@ -169,17 +209,6 @@ func (a *App) chatName(ctx context.Context, event *events.Message) string {
 		}
 	}
 	return ""
-}
-
-func (a *App) isOwnJID(raw string) bool {
-	if raw == "" || a.client.Store.ID == nil {
-		return false
-	}
-	jid, err := types.ParseJID(raw)
-	if err != nil {
-		return false
-	}
-	return jid.ToNonAD().String() == a.client.Store.ID.ToNonAD().String()
 }
 
 func ownJID(client *whatsmeow.Client) string {

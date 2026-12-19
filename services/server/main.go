@@ -1,4 +1,4 @@
-// Lime server: API HTTP + whatsmeow + SQLite. Serve o client compilado.
+// Server da Antibre: API HTTP + ponte do WhatsApp (whatsmeow) + Postgres.
 package main
 
 import (
@@ -9,23 +9,22 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
-	"path/filepath"
 	"sync"
 	"syscall"
 	"time"
 
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/store/sqlstore"
-	waLog "go.mau.fi/whatsmeow/util/log"
-	_ "modernc.org/sqlite"
 )
 
 // App reúne as dependências compartilhadas pelos handlers e pelos eventos.
 type App struct {
-	client *whatsmeow.Client
-	db     *sql.DB
-	ctx    context.Context
-	auth   *authState
+	cfg         Config
+	db          *sql.DB
+	ctx         context.Context
+	auth        *authState
+	client      *whatsmeow.Client
+	waContainer *sqlstore.Container
 
 	qrMu sync.RWMutex
 	qr   string
@@ -37,42 +36,26 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	if err := os.MkdirAll(dataDir(), 0o755); err != nil {
-		log.Fatalf("criar pasta de dados %s: %v", dataDir(), err)
-	}
+	cfg := loadConfig()
 
-	db, err := openDB(ctx, filepath.Join(dataDir(), "lime.db"))
+	db, err := openDB(ctx, cfg.DatabaseURL)
 	if err != nil {
-		log.Fatalf("abrir banco do Lime: %v", err)
+		log.Fatalf("banco: %v", err)
 	}
 	defer db.Close()
 
-	container, err := sqlstore.New(ctx, "sqlite", sqliteDSN(filepath.Join(dataDir(), "whatsmeow.db")), waLog.Stdout("Database", "WARN", true))
-	if err != nil {
-		log.Fatalf("abrir sessão do whatsmeow: %v", err)
-	}
-	defer container.Close()
-
-	deviceStore, err := container.GetFirstDevice(ctx)
-	if err != nil {
-		log.Fatalf("carregar dispositivo: %v", err)
+	if err := migrate(ctx, db); err != nil {
+		log.Fatalf("migrations: %v", err)
 	}
 
-	client := whatsmeow.NewClient(deviceStore, waLog.Stdout("Client", "INFO", true))
-	app := &App{client: client, db: db, ctx: ctx, auth: newAuthState()}
-	client.AddEventHandler(app.handleEvent)
-
-	if client.Store.ID != nil {
-		log.Printf("sessão encontrada: %s", client.Store.ID)
-		if err := client.Connect(); err != nil {
-			log.Printf("erro ao conectar com sessão salva: %v", err)
-		}
-	} else {
-		go app.loginLoop()
+	app := &App{cfg: cfg, db: db, ctx: ctx, auth: newAuthState()}
+	if err := app.startWhatsApp(ctx); err != nil {
+		log.Fatalf("whatsapp: %v", err)
 	}
+	defer app.waContainer.Close()
 
 	srv := &http.Server{
-		Addr:              "0.0.0.0:" + port(),
+		Addr:              cfg.BindAddr + ":" + cfg.Port,
 		Handler:           app.router(),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       2 * time.Minute,
@@ -82,7 +65,7 @@ func main() {
 
 	serverErr := make(chan error, 1)
 	go func() {
-		log.Printf("Lime disponível em http://127.0.0.1:%s", port())
+		log.Printf("Antibre disponível em http://%s:%s", cfg.BindAddr, cfg.Port)
 		serverErr <- srv.ListenAndServe()
 	}()
 
@@ -98,26 +81,5 @@ func main() {
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	_ = srv.Shutdown(shutdownCtx)
-	client.Disconnect()
-}
-
-func dataDir() string {
-	if value := os.Getenv("DATA_DIR"); value != "" {
-		return value
-	}
-	return "."
-}
-
-func port() string {
-	if value := os.Getenv("PORT"); value != "" {
-		return value
-	}
-	return "8787"
-}
-
-func webDir() string {
-	if value := os.Getenv("WEB_DIR"); value != "" {
-		return value
-	}
-	return "./web"
+	app.client.Disconnect()
 }

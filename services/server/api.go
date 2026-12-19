@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -15,16 +16,17 @@ import (
 )
 
 const (
-	maxChats          = 500
-	defaultMsgLimit   = 200
-	maxMessageLimit   = 500
-	maxSendBody       = 64 << 10
+	maxChats        = 500
+	defaultMsgLimit = 200
+	maxMessageLimit = 500
+	maxSendBody     = 64 << 10
 )
 
 func (a *App) router() http.Handler {
 	mux := http.NewServeMux()
 
-	// autenticação (abertas)
+	// abertas
+	mux.HandleFunc("GET /api/health", a.handleHealth)
 	mux.HandleFunc("GET /api/me", a.handleMe)
 	mux.HandleFunc("POST /api/setup", a.handleSetup)
 	mux.HandleFunc("POST /api/login", a.handleLogin)
@@ -40,14 +42,12 @@ func (a *App) router() http.Handler {
 	mux.HandleFunc("GET /api/chats", a.requireAuth(a.handleChats))
 	mux.HandleFunc("GET /api/messages", a.requireAuth(a.handleMessages))
 	mux.HandleFunc("POST /api/send", a.requireAuth(a.handleSend))
-	mux.HandleFunc("GET /api/avatar", a.requireAuth(a.handleAvatar))
-	mux.HandleFunc("GET /api/clients", a.requireAuth(a.handleClientsList))
-	mux.HandleFunc("GET /api/clients/filters", a.requireAuth(a.handleClientFilters))
-	mux.HandleFunc("GET /api/clients/{id}/profile", a.requireAuth(a.handleClientProfile))
 
-	// páginas
-	mux.HandleFunc("GET /admin", a.handleAdmin)
-	mux.Handle("/", http.FileServer(http.Dir(webDir())))
+	// frontend compilado, se existir
+	if _, err := os.Stat(a.cfg.WebDir); err == nil {
+		mux.Handle("/", http.FileServer(http.Dir(a.cfg.WebDir)))
+	}
+
 	return noStore(mux)
 }
 
@@ -70,6 +70,18 @@ func writeJSON(w http.ResponseWriter, status int, value any) {
 func serverError(w http.ResponseWriter, err error) {
 	log.Printf("erro na API: %v", err)
 	http.Error(w, "erro interno", http.StatusInternalServerError)
+}
+
+// handleHealth é o único endpoint público que fala com o banco.
+func (a *App) handleHealth(w http.ResponseWriter, r *http.Request) {
+	response := map[string]any{"ok": true, "whatsapp": a.client.IsConnected()}
+	status := http.StatusOK
+	if err := a.db.PingContext(r.Context()); err != nil {
+		response["ok"] = false
+		response["database"] = err.Error()
+		status = http.StatusServiceUnavailable
+	}
+	writeJSON(w, status, response)
 }
 
 func (a *App) handleStatus(w http.ResponseWriter, _ *http.Request) {
@@ -186,30 +198,6 @@ func (a *App) handleSend(w http.ResponseWriter, r *http.Request) {
 		log.Printf("atualizar chat: %v", err)
 	}
 	writeJSON(w, http.StatusOK, message)
-}
-
-func (a *App) handleAvatar(w http.ResponseWriter, r *http.Request) {
-	chatID := r.URL.Query().Get("chat")
-	if chatID == "" {
-		http.Error(w, "parâmetro chat é obrigatório", http.StatusBadRequest)
-		return
-	}
-	jid, err := parseChatJID(chatID)
-	if err != nil {
-		http.Error(w, "chat inválido", http.StatusBadRequest)
-		return
-	}
-	image, err := a.avatarFor(r.Context(), jid)
-	if err != nil {
-		serverError(w, err)
-		return
-	}
-	if image == nil || len(image.Data) == 0 {
-		http.Error(w, "sem foto de perfil", http.StatusNotFound)
-		return
-	}
-	w.Header().Set("Content-Type", image.ContentType)
-	_, _ = w.Write(image.Data)
 }
 
 // handleWhatsAppLogout desparea o aparelho; o loginLoop volta a gerar QR
