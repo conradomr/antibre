@@ -238,7 +238,7 @@
                 {#if !message.fromMe && !grouped}
                   <p class="mb-0.5 text-[11px] font-semibold text-brand">{message.senderName}</p>
                 {/if}
-                {#if message.hasMedia && message.mime?.startsWith('image/')}
+                {#if message.hasMedia && message.mime?.startsWith('image/') && message.mediaKind !== 'gif'}
                   <a
                     href={`/api/media?id=${encodeURIComponent(message.id)}`}
                     target="_blank"
@@ -254,12 +254,31 @@
                   </a>
                 {/if}
                 {#if message.hasMedia && message.mime?.startsWith('video/')}
-                  <video
-                    controls
-                    preload="metadata"
+                  {#if message.mediaKind === 'gif'}
+                    <video
+                      autoplay
+                      loop
+                      muted
+                      playsinline
+                      src={`/api/media?id=${encodeURIComponent(message.id)}`}
+                      class="mb-1 max-h-72 max-w-full rounded-lg bg-black"
+                    ></video>
+                  {:else}
+                    <video
+                      controls
+                      preload="metadata"
+                      src={`/api/media?id=${encodeURIComponent(message.id)}`}
+                      class="mb-1 max-h-72 max-w-full rounded-lg bg-black"
+                    ></video>
+                  {/if}
+                {/if}
+                {#if message.hasMedia && message.mediaKind === 'gif' && message.mime === 'image/gif'}
+                  <img
                     src={`/api/media?id=${encodeURIComponent(message.id)}`}
-                    class="mb-1 max-h-72 max-w-full rounded-lg bg-black"
-                  ></video>
+                    alt="GIF"
+                    loading="lazy"
+                    class="mb-1 max-h-72 w-auto max-w-full rounded-lg"
+                  />
                 {/if}
                 {#if message.text}
                   <p class="whitespace-pre-wrap break-words">{message.text}</p>

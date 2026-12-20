@@ -132,6 +132,41 @@ func (a *App) handleEvent(event any) {
 	}
 }
 
+// mediaItem descreve a mídia de uma mensagem.
+type mediaItem struct {
+	kind         string
+	mime         string
+	limit        int
+	caption      string
+	downloadable whatsmeow.DownloadableMessage
+}
+
+// mediaFromMessage extrai a mídia de uma mensagem (imagem, figurinha, vídeo ou gif).
+func mediaFromMessage(message *waE2E.Message) *mediaItem {
+	if image := message.GetImageMessage(); image != nil {
+		return &mediaItem{kind: "image", mime: image.GetMimetype(), limit: maxMediaBytes,
+			caption: strings.TrimSpace(image.GetCaption()), downloadable: image}
+	}
+	if sticker := message.GetStickerMessage(); sticker != nil {
+		return &mediaItem{kind: "sticker", mime: sticker.GetMimetype(), limit: maxMediaBytes,
+			downloadable: sticker}
+	}
+	if video := message.GetVideoMessage(); video != nil {
+		kind := "video"
+		if video.GetGifPlayback() {
+			kind = "gif"
+		}
+		return &mediaItem{kind: kind, mime: video.GetMimetype(), limit: maxVideoBytes,
+			caption: strings.TrimSpace(video.GetCaption()), downloadable: video}
+	}
+	if document := message.GetDocumentMessage(); document != nil &&
+		strings.HasPrefix(document.GetMimetype(), "image/gif") {
+		return &mediaItem{kind: "gif", mime: document.GetMimetype(), limit: maxVideoBytes,
+			caption: strings.TrimSpace(document.GetCaption()), downloadable: document}
+	}
+	return nil
+}
+
 // onMessage grava a mensagem recebida (ou enviada por outro aparelho) e
 // atualiza a conversa.
 func (a *App) onMessage(event *events.Message) {
@@ -139,20 +174,12 @@ func (a *App) onMessage(event *events.Message) {
 		return
 	}
 
-	image := event.Message.GetImageMessage()
-	sticker := event.Message.GetStickerMessage()
-	video := event.Message.GetVideoMessage()
+	media := mediaFromMessage(event.Message)
 	text := extractText(event.Message)
-	if image != nil {
-		text = strings.TrimSpace(image.GetCaption())
+	if media != nil {
+		text = media.caption
 	}
-	if video != nil {
-		text = strings.TrimSpace(video.GetCaption())
-	}
-	if sticker != nil {
-		text = ""
-	}
-	if text == "" && image == nil && sticker == nil && video == nil {
+	if text == "" && media == nil {
 		return
 	}
 
@@ -179,10 +206,12 @@ func (a *App) onMessage(event *events.Message) {
 	}
 	preview := text
 	if preview == "" {
-		switch {
-		case sticker != nil:
+		switch media.kind {
+		case "sticker":
 			preview = "[figurinha]"
-		case video != nil:
+		case "gif":
+			preview = "[gif]"
+		case "video":
 			preview = "[vídeo]"
 		default:
 			preview = "[imagem]"
@@ -192,8 +221,8 @@ func (a *App) onMessage(event *events.Message) {
 		log.Printf("gravar chat: %v", err)
 	}
 	go a.ensureAvatar(chatID)
-	if image != nil || sticker != nil || video != nil {
-		go a.storeMedia(message.ID, image, sticker, video)
+	if media != nil {
+		go a.storeMedia(message.ID, media)
 	}
 }
 
@@ -259,45 +288,42 @@ const maxVideoBytes = 64 << 20 // 64 MB
 
 var avatarHTTP = &http.Client{Timeout: 20 * time.Second}
 
-// storeMedia baixa a imagem, figurinha ou vídeo da mensagem e guarda no banco.
-func (a *App) storeMedia(messageID string, image *waE2E.ImageMessage, sticker *waE2E.StickerMessage, video *waE2E.VideoMessage) {
-	var downloadable whatsmeow.DownloadableMessage
-	mime := ""
-	kind := "image"
-	limit := maxMediaBytes
-	switch {
-	case image != nil:
-		downloadable, mime = image, image.GetMimetype()
-	case sticker != nil:
-		downloadable, mime = sticker, sticker.GetMimetype()
-		kind = "sticker"
-	case video != nil:
-		downloadable, mime = video, video.GetMimetype()
-		kind = "video"
-		limit = maxVideoBytes
+// storeMedia baixa a mídia da mensagem e guarda no banco.
+func (a *App) storeMedia(messageID string, media *mediaItem) {
+	if media == nil || media.downloadable == nil {
+		return
 	}
 
 	ctx := a.ctx
-	data, err := a.client.Download(ctx, downloadable)
+	data, err := a.client.Download(ctx, media.downloadable)
 	if err != nil {
 		log.Printf("baixar mídia %s: %v", messageID, err)
 		return
 	}
-	if len(data) == 0 || len(data) > limit {
+	if len(data) == 0 || len(data) > media.limit {
 		return
 	}
-	prefix := "image/"
-	if kind == "video" {
-		prefix = "video/"
-	}
-	if !strings.HasPrefix(mime, prefix) {
+	mime := media.mime
+	if !mediaAllowed(media.kind, mime) {
 		mime = http.DetectContentType(data)
 	}
-	if !strings.HasPrefix(mime, prefix) {
+	if !mediaAllowed(media.kind, mime) {
 		return
 	}
-	if err := a.setMedia(ctx, messageID, kind, mime, data); err != nil {
+	if err := a.setMedia(ctx, messageID, media.kind, mime, data); err != nil {
 		log.Printf("gravar mídia %s: %v", messageID, err)
+	}
+}
+
+// mediaAllowed valida o mimetype conforme o tipo de mídia.
+func mediaAllowed(kind, mime string) bool {
+	switch kind {
+	case "video":
+		return strings.HasPrefix(mime, "video/")
+	case "gif":
+		return strings.HasPrefix(mime, "video/") || mime == "image/gif"
+	default:
+		return strings.HasPrefix(mime, "image/")
 	}
 }
 
