@@ -1,4 +1,5 @@
 <script>
+  import ThemeToggle from '../components/ThemeToggle.svelte'
   import { login, setup } from '../lib/api.js'
 
   let { needsSetup = false, onLoggedIn } = $props()
@@ -26,8 +27,10 @@
 
 <form
   onsubmit={submit}
-  class="w-full max-w-sm rounded-2xl border border-sand bg-cream-soft p-8 shadow-sm"
+  class="relative w-full max-w-sm rounded-2xl border border-line bg-panel p-8 shadow-sm"
 >
+  <ThemeToggle class="absolute right-3 top-3" />
+
   <div class="mb-6 flex flex-col items-center gap-2 text-center">
     <img src="/icon.png" alt="" class="h-14 w-14 rounded-full" />
     <h1 class="font-display text-3xl tracking-wide">Messenger</h1>
@@ -43,7 +46,7 @@
         bind:value={user}
         autocomplete="username"
         required
-        class="w-full rounded-lg border border-sand bg-white/70 px-3 py-2 outline-none transition focus:border-brand"
+        class="w-full rounded-lg border border-line bg-field px-3 py-2 outline-none transition focus:border-brand"
       />
     </label>
 
@@ -55,18 +58,18 @@
         required
         minlength={needsSetup ? 8 : undefined}
         autocomplete={needsSetup ? 'new-password' : 'current-password'}
-        class="w-full rounded-lg border border-sand bg-white/70 px-3 py-2 outline-none transition focus:border-brand"
+        class="w-full rounded-lg border border-line bg-field px-3 py-2 outline-none transition focus:border-brand"
       />
     </label>
 
     {#if error}
-      <p class="text-sm text-red-700">{error}</p>
+      <p class="text-sm text-danger">{error}</p>
     {/if}
 
     <button
       type="submit"
       disabled={busy}
-      class="w-full rounded-lg bg-brand px-3 py-2 text-sm font-medium text-white transition hover:bg-brand-dark disabled:opacity-50"
+      class="w-full rounded-lg bg-brand px-3 py-2 text-sm font-medium text-white transition hover:bg-brand-strong disabled:opacity-50"
     >
       {needsSetup ? 'Criar usuário' : 'Entrar'}
     </button>

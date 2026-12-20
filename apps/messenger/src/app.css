@@ -1,20 +1,65 @@
 @import 'tailwindcss';
 
+/* Paleta semântica: os valores trocam entre os temas claro e escuro. */
 @theme {
-  --color-cream: #e7e5da;
-  --color-cream-soft: #efede3;
-  --color-cream-deep: #dedbcc;
-  --color-sand: #d2cebe;
-  --color-ink: #1b1815;
-  --color-muted: #6f6a60;
-  --color-brand: #475b96;
-  --color-brand-dark: #3a4c80;
-  --color-brand-soft: #dde2ef;
+  --color-surface: var(--surface);
+  --color-panel: var(--panel);
+  --color-raised: var(--raised);
+  --color-field: var(--field);
+  --color-line: var(--line);
+  --color-hover: var(--hover);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-brand: var(--brand);
+  --color-brand-strong: var(--brand-strong);
+  --color-brand-soft: var(--brand-soft);
+  --color-danger: var(--danger);
   --font-display: 'Italiana', serif;
+}
+
+:root {
+  color-scheme: light;
+
+  --surface: #e7e5da;
+  --panel: #efede3;
+  --raised: #f5f3ea;
+  --field: #fbfaf5;
+  --line: #d2cebe;
+  --hover: #dedbcc;
+  --ink: #1b1815;
+  --muted: #6f6a60;
+  --brand: #475b96;
+  --brand-strong: #3a4c80;
+  --brand-soft: #dde2ef;
+  --danger: #b3261e;
+}
+
+.dark {
+  color-scheme: dark;
+
+  --surface: #16140f;
+  --panel: #1e1b16;
+  --raised: #26231d;
+  --field: #211e18;
+  --line: #37332b;
+  --hover: #2b2822;
+  --ink: #e9e6dc;
+  --muted: #a49c8c;
+  --brand: #5b72b3;
+  --brand-strong: #6b82c3;
+  --brand-soft: #2b324d;
+  --danger: #f2827a;
 }
 
 /* Scrollbars discretas no tom do tema. */
 * {
   scrollbar-width: thin;
-  scrollbar-color: var(--color-sand) transparent;
+  scrollbar-color: var(--line) transparent;
+}
+
+/* Troca de tema sem animar: remove as transições por um frame. */
+html.theme-switching *,
+html.theme-switching *::before,
+html.theme-switching *::after {
+  transition: none !important;
 }

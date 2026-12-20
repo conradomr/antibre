@@ -29,7 +29,7 @@
   }
 </script>
 
-<main class="bg-cream text-ink {me?.auth ? 'h-dvh w-full' : 'flex min-h-screen items-center justify-center px-4'}">
+<main class="bg-surface text-ink {me?.auth ? 'h-dvh w-full' : 'flex min-h-screen items-center justify-center px-4'}">
   {#if me === null}
     <p class="animate-pulse text-sm text-muted">Carregando…</p>
   {:else if !me.auth}

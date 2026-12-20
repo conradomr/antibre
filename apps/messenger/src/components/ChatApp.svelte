@@ -140,11 +140,11 @@
   }
 </script>
 
-<div class="flex min-h-0 flex-1 overflow-hidden bg-cream">
-  <aside class="flex w-80 shrink-0 flex-col border-r border-sand bg-cream-soft md:w-96">
-    <div class="border-b border-sand p-3">
+<div class="flex min-h-0 flex-1 overflow-hidden bg-surface">
+  <aside class="flex w-80 shrink-0 flex-col border-r border-line bg-panel md:w-96">
+    <div class="border-b border-line p-3">
       <label
-        class="flex items-center gap-2 rounded-lg border border-sand bg-white/60 px-3 py-2 transition focus-within:border-brand"
+        class="flex items-center gap-2 rounded-lg border border-line bg-field px-3 py-2 transition focus-within:border-brand"
       >
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-4 w-4 text-muted">
           <circle cx="11" cy="11" r="7" />
@@ -165,7 +165,7 @@
             class="flex w-full items-center gap-3 px-3 py-2.5 text-left transition {chat.id ===
             active
               ? 'bg-brand-soft'
-              : 'hover:bg-cream-deep'}"
+              : 'hover:bg-hover'}"
           >
             <Avatar name={chat.name || chat.id} {chat} />
             <span class="min-w-0 flex-1">
@@ -189,7 +189,7 @@
 
   <section class="flex min-h-0 min-w-0 flex-1 flex-col">
     {#if activeChat}
-      <header class="flex items-center gap-3 border-b border-sand bg-cream-soft px-4 py-2.5">
+      <header class="flex items-center gap-3 border-b border-line bg-panel px-4 py-2.5">
         <Avatar name={activeChat.name || activeChat.id} chat={activeChat} />
         <div class="min-w-0">
           <p class="truncate text-sm font-medium text-ink">{activeChat.name || activeChat.id}</p>
@@ -209,7 +209,7 @@
               message.ts - prev.ts < 300}
             {#if showDate}
               <div class="my-3 flex justify-center">
-                <span class="rounded-full bg-cream-deep px-3 py-0.5 text-[11px] text-muted">
+                <span class="rounded-full bg-hover px-3 py-0.5 text-[11px] text-muted">
                   {dateLabel(message.ts)}
                 </span>
               </div>
@@ -222,7 +222,7 @@
               <div
                 class="max-w-[85%] rounded-2xl px-3 py-1.5 text-sm sm:max-w-[75%] {message.fromMe
                   ? 'rounded-br-md bg-brand text-white'
-                  : 'rounded-bl-md border border-sand bg-[#f5f3ea] text-ink'}"
+                  : 'rounded-bl-md border border-line bg-raised text-ink'}"
               >
                 {#if !message.fromMe && !grouped}
                   <p class="mb-0.5 text-[11px] font-semibold text-brand">{message.senderName}</p>
@@ -241,20 +241,20 @@
         </div>
       </div>
 
-      <form onsubmit={submit} class="border-t border-sand bg-cream-soft p-3">
+      <form onsubmit={submit} class="border-t border-line bg-panel p-3">
         <div class="mx-auto flex max-w-2xl items-end gap-2">
           <textarea
             bind:value={draft}
             onkeydown={onKeydown}
             rows="1"
             placeholder="Mensagem"
-            class="field-sizing-content max-h-40 min-h-[40px] min-w-0 flex-1 resize-none rounded-xl border border-sand bg-white/70 px-3.5 py-2.5 text-sm outline-none transition placeholder:text-muted focus:border-brand"
+            class="field-sizing-content max-h-40 min-h-[40px] min-w-0 flex-1 resize-none rounded-xl border border-line bg-field px-3.5 py-2.5 text-sm outline-none transition placeholder:text-muted focus:border-brand"
           ></textarea>
           <button
             type="submit"
             aria-label="Enviar"
             disabled={!draft.trim()}
-            class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand text-white transition hover:bg-brand-dark disabled:opacity-40"
+            class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand text-white transition hover:bg-brand-strong disabled:opacity-40"
           >
             <svg viewBox="0 0 24 24" fill="currentColor" class="h-4 w-4">
               <path d="M2.01 21 23 12 2.01 3 2 10l15 2-15 2z" />
@@ -269,7 +269,7 @@
     {/if}
 
     {#if error}
-      <p class="px-4 pb-2 text-xs text-red-700">{error}</p>
+      <p class="px-4 pb-2 text-xs text-danger">{error}</p>
     {/if}
   </section>
 </div>

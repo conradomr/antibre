@@ -9,3 +9,8 @@ apps/messenger/dist/
 
 # binários locais
 services/server/server
+
+# variáveis de ambiente locais
+.env
+.env.*
+!.env.example

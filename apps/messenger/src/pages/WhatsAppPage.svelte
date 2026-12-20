@@ -2,6 +2,7 @@
   import { onDestroy, onMount } from 'svelte'
   import ChatApp from '../components/ChatApp.svelte'
   import QrCode from '../components/QrCode.svelte'
+  import ThemeToggle from '../components/ThemeToggle.svelte'
   import { fetchStatus, logout, whatsappLogout } from '../lib/api.js'
   import { subscribeQR } from '../lib/sse.js'
 
@@ -72,7 +73,7 @@
 {#if connected}
   <div class="flex h-dvh flex-col">
     <header
-      class="flex items-center justify-between gap-3 border-b border-sand bg-cream-soft px-4 py-2.5 md:px-6"
+      class="flex items-center justify-between gap-3 border-b border-line bg-panel px-4 py-2.5 md:px-6"
     >
       <div class="flex items-center gap-2.5">
         <span class="font-display text-xl tracking-wide">Messenger</span>
@@ -82,15 +83,16 @@
           <span class="h-1.5 w-1.5 rounded-full bg-emerald-600"></span>
           WhatsApp conectado · {user}
         </span>
+        <ThemeToggle />
         <button
           onclick={disconnect}
-          class="rounded-lg border border-sand px-3 py-1.5 text-xs text-ink/80 transition hover:bg-cream-deep"
+          class="rounded-lg border border-line px-3 py-1.5 text-xs text-ink/80 transition hover:bg-hover"
         >
           Desconectar
         </button>
         <button
           onclick={signOut}
-          class="rounded-lg border border-sand px-3 py-1.5 text-xs text-ink/80 transition hover:bg-cream-deep"
+          class="rounded-lg border border-line px-3 py-1.5 text-xs text-ink/80 transition hover:bg-hover"
         >
           Sair
         </button>
@@ -100,7 +102,11 @@
   </div>
 {:else}
   <div class="flex h-dvh items-center justify-center px-4">
-    <section class="w-full max-w-md rounded-2xl border border-sand bg-cream-soft p-8 text-center shadow-sm">
+    <section
+      class="relative w-full max-w-md rounded-2xl border border-line bg-panel p-8 text-center shadow-sm"
+    >
+      <ThemeToggle class="absolute right-3 top-3" />
+
       <div class="mb-6 flex flex-col items-center gap-2">
         <img src="/icon.png" alt="" class="h-14 w-14 rounded-full" />
         <h1 class="font-display text-3xl tracking-wide">Messenger</h1>
@@ -118,7 +124,7 @@
       {/if}
 
       {#if error}
-        <p class="mt-3 text-xs text-red-700">{error}</p>
+        <p class="mt-3 text-xs text-danger">{error}</p>
       {/if}
 
       <button
