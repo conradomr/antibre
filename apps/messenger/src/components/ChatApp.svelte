@@ -1,18 +1,30 @@
 <script>
   import { onDestroy, onMount } from 'svelte'
   import { fetchChats, fetchMessages, sendMessage } from '../lib/api.js'
+  import Avatar from './Avatar.svelte'
 
   let chats = $state([])
   let active = $state(null)
   let messages = $state([])
   let draft = $state('')
   let error = $state('')
+  let search = $state('')
   let scrollEl = $state(null)
 
   let chatsTimer = null
   let messagesTimer = null
 
   const activeChat = $derived(chats.find((chat) => chat.id === active) ?? null)
+
+  const filteredChats = $derived.by(() => {
+    const term = search.trim().toLowerCase()
+    if (!term) return chats
+    return chats.filter(
+      (chat) =>
+        (chat.name || chat.id).toLowerCase().includes(term) ||
+        chat.lastText.toLowerCase().includes(term),
+    )
+  })
 
   onMount(() => {
     loadChats()
@@ -43,8 +55,10 @@
   async function loadMessages() {
     if (!active) return
     try {
+      const nearBottom =
+        !scrollEl || scrollEl.scrollHeight - scrollEl.scrollTop - scrollEl.clientHeight < 120
       messages = await fetchMessages(active)
-      scrollToEnd()
+      if (nearBottom) scrollToEnd()
     } catch (err) {
       error = err.message
     }
@@ -58,7 +72,7 @@
   }
 
   async function submit(event) {
-    event.preventDefault()
+    event?.preventDefault()
     const text = draft.trim()
     if (!text || !active) return
     draft = ''
@@ -66,9 +80,17 @@
       await sendMessage(active, text)
       await loadMessages()
       await loadChats()
+      scrollToEnd()
     } catch (err) {
       error = err.message
       draft = text
+    }
+  }
+
+  function onKeydown(event) {
+    if (event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault()
+      submit()
     }
   }
 
@@ -78,28 +100,88 @@
       minute: '2-digit',
     })
   }
+
+  // Horário curto na lista de conversas: hora hoje, "Ontem", data depois.
+  function formatWhen(ts) {
+    if (!ts) return ''
+    const date = new Date(ts * 1000)
+    const now = new Date()
+    const yesterday = new Date(now)
+    yesterday.setDate(now.getDate() - 1)
+    if (date.toDateString() === now.toDateString()) {
+      return formatTime(ts)
+    }
+    if (date.toDateString() === yesterday.toDateString()) {
+      return 'Ontem'
+    }
+    return date.toLocaleDateString('pt-BR', {
+      day: '2-digit',
+      month: '2-digit',
+      ...(date.getFullYear() !== now.getFullYear() ? { year: '2-digit' } : {}),
+    })
+  }
+
+  function dateLabel(ts) {
+    const date = new Date(ts * 1000)
+    const now = new Date()
+    const yesterday = new Date(now)
+    yesterday.setDate(now.getDate() - 1)
+    if (date.toDateString() === now.toDateString()) return 'Hoje'
+    if (date.toDateString() === yesterday.toDateString()) return 'Ontem'
+    return date.toLocaleDateString('pt-BR', {
+      day: '2-digit',
+      month: '2-digit',
+      ...(date.getFullYear() !== now.getFullYear() ? { year: 'numeric' } : {}),
+    })
+  }
+
+  function sameDay(a, b) {
+    return new Date(a * 1000).toDateString() === new Date(b * 1000).toDateString()
+  }
 </script>
 
-<div class="flex min-h-0 flex-1 overflow-hidden bg-slate-900">
-  <aside class="flex w-72 shrink-0 flex-col border-r border-slate-800 md:w-80">
-    <h2 class="border-b border-slate-800 px-4 py-3 text-sm font-semibold">Conversas</h2>
+<div class="flex min-h-0 flex-1 overflow-hidden bg-cream">
+  <aside class="flex w-80 shrink-0 flex-col border-r border-sand bg-cream-soft md:w-96">
+    <div class="border-b border-sand p-3">
+      <label
+        class="flex items-center gap-2 rounded-lg border border-sand bg-white/60 px-3 py-2 transition focus-within:border-brand"
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-4 w-4 text-muted">
+          <circle cx="11" cy="11" r="7" />
+          <path d="m20 20-3.5-3.5" />
+        </svg>
+        <input
+          bind:value={search}
+          placeholder="Buscar conversa"
+          class="w-full bg-transparent text-sm outline-none placeholder:text-muted"
+        />
+      </label>
+    </div>
     <ul class="min-h-0 flex-1 overflow-y-auto">
-      {#each chats as chat (chat.id)}
+      {#each filteredChats as chat (chat.id)}
         <li>
           <button
             onclick={() => selectChat(chat.id)}
-            class="flex w-full flex-col gap-0.5 px-4 py-2.5 text-left transition hover:bg-slate-800 {chat.id ===
+            class="flex w-full items-center gap-3 px-3 py-2.5 text-left transition {chat.id ===
             active
-              ? 'bg-slate-800'
-              : ''}"
+              ? 'bg-brand-soft'
+              : 'hover:bg-cream-deep'}"
           >
-            <span class="truncate text-sm text-slate-100">{chat.name || chat.id}</span>
-            <span class="truncate text-xs text-slate-400">{chat.lastText}</span>
+            <Avatar name={chat.name || chat.id} {chat} />
+            <span class="min-w-0 flex-1">
+              <span class="flex items-baseline justify-between gap-2">
+                <span class="truncate text-sm font-medium text-ink">{chat.name || chat.id}</span>
+                <span class="shrink-0 text-[11px] text-muted">{formatWhen(chat.lastTs)}</span>
+              </span>
+              <span class="block truncate text-xs text-muted">{chat.lastText}</span>
+            </span>
           </button>
         </li>
       {:else}
-        <li class="px-4 py-6 text-center text-xs text-slate-500">
-          Nenhuma conversa ainda. Mensagens novas aparecem aqui.
+        <li class="px-4 py-10 text-center text-xs text-muted">
+          {search
+            ? 'Nada encontrado.'
+            : 'Nenhuma conversa ainda. Mensagens novas aparecem aqui.'}
         </li>
       {/each}
     </ul>
@@ -107,49 +189,87 @@
 
   <section class="flex min-h-0 min-w-0 flex-1 flex-col">
     {#if activeChat}
-      <header class="border-b border-slate-800 px-4 py-3">
-        <p class="truncate text-sm font-medium">{activeChat.name || activeChat.id}</p>
+      <header class="flex items-center gap-3 border-b border-sand bg-cream-soft px-4 py-2.5">
+        <Avatar name={activeChat.name || activeChat.id} chat={activeChat} />
+        <div class="min-w-0">
+          <p class="truncate text-sm font-medium text-ink">{activeChat.name || activeChat.id}</p>
+        </div>
       </header>
 
-      <div bind:this={scrollEl} class="min-h-0 flex-1 space-y-2 overflow-y-auto p-4">
-        {#each messages as message (message.id)}
-          <div class="flex {message.fromMe ? 'justify-end' : 'justify-start'}">
+      <div bind:this={scrollEl} class="min-h-0 flex-1 overflow-y-auto px-4 py-4">
+        <div class="mx-auto flex max-w-2xl flex-col gap-0.5">
+          {#each messages as message, i (message.id)}
+            {@const prev = messages[i - 1]}
+            {@const showDate = !prev || !sameDay(prev.ts, message.ts)}
+            {@const grouped =
+              !showDate &&
+              prev &&
+              prev.fromMe === message.fromMe &&
+              prev.sender === message.sender &&
+              message.ts - prev.ts < 300}
+            {#if showDate}
+              <div class="my-3 flex justify-center">
+                <span class="rounded-full bg-cream-deep px-3 py-0.5 text-[11px] text-muted">
+                  {dateLabel(message.ts)}
+                </span>
+              </div>
+            {/if}
             <div
-              class="max-w-[75%] rounded-xl px-3 py-2 text-sm {message.fromMe
-                ? 'bg-emerald-700 text-white'
-                : 'bg-slate-800 text-slate-100'}"
+              class="flex {message.fromMe ? 'justify-end' : 'justify-start'} {grouped
+                ? ''
+                : 'mt-2'}"
             >
-              {#if !message.fromMe}
-                <p class="mb-0.5 text-[11px] font-medium text-slate-400">{message.senderName}</p>
-              {/if}
-              <p class="whitespace-pre-wrap break-words">{message.text}</p>
-              <p class="mt-0.5 text-right text-[10px] opacity-60">{formatTime(message.ts)}</p>
+              <div
+                class="max-w-[85%] rounded-2xl px-3 py-1.5 text-sm sm:max-w-[75%] {message.fromMe
+                  ? 'rounded-br-md bg-brand text-white'
+                  : 'rounded-bl-md border border-sand bg-[#f5f3ea] text-ink'}"
+              >
+                {#if !message.fromMe && !grouped}
+                  <p class="mb-0.5 text-[11px] font-semibold text-brand">{message.senderName}</p>
+                {/if}
+                <p class="whitespace-pre-wrap break-words">{message.text}</p>
+                <p
+                  class="mt-0.5 text-right text-[10px] {message.fromMe
+                    ? 'text-white/60'
+                    : 'text-muted'}"
+                >
+                  {formatTime(message.ts)}
+                </p>
+              </div>
             </div>
-          </div>
-        {/each}
+          {/each}
+        </div>
       </div>
 
-      <form onsubmit={submit} class="flex gap-2 border-t border-slate-800 p-3">
-        <input
-          bind:value={draft}
-          placeholder="Mensagem"
-          class="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm outline-none focus:border-slate-500"
-        />
-        <button
-          type="submit"
-          class="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-emerald-500"
-        >
-          Enviar
-        </button>
+      <form onsubmit={submit} class="border-t border-sand bg-cream-soft p-3">
+        <div class="mx-auto flex max-w-2xl items-end gap-2">
+          <textarea
+            bind:value={draft}
+            onkeydown={onKeydown}
+            rows="1"
+            placeholder="Mensagem"
+            class="field-sizing-content max-h-40 min-h-[40px] min-w-0 flex-1 resize-none rounded-xl border border-sand bg-white/70 px-3.5 py-2.5 text-sm outline-none transition placeholder:text-muted focus:border-brand"
+          ></textarea>
+          <button
+            type="submit"
+            aria-label="Enviar"
+            disabled={!draft.trim()}
+            class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand text-white transition hover:bg-brand-dark disabled:opacity-40"
+          >
+            <svg viewBox="0 0 24 24" fill="currentColor" class="h-4 w-4">
+              <path d="M2.01 21 23 12 2.01 3 2 10l15 2-15 2z" />
+            </svg>
+          </button>
+        </div>
       </form>
     {:else}
-      <div class="flex flex-1 items-center justify-center text-sm text-slate-500">
+      <div class="flex flex-1 items-center justify-center text-sm text-muted">
         Selecione uma conversa
       </div>
     {/if}
 
     {#if error}
-      <p class="px-4 pb-2 text-xs text-red-400">{error}</p>
+      <p class="px-4 pb-2 text-xs text-red-700">{error}</p>
     {/if}
   </section>
 </div>

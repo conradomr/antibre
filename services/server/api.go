@@ -1,7 +1,9 @@
 package main
 
 import (
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -39,6 +41,7 @@ func (a *App) router() http.Handler {
 	mux.HandleFunc("GET /api/whatsapp/qr", a.requireAuth(a.handleWhatsAppQR))
 	mux.HandleFunc("POST /api/whatsapp/logout", a.requireAuth(a.handleWhatsAppLogout))
 	mux.HandleFunc("GET /api/chats", a.requireAuth(a.handleChats))
+	mux.HandleFunc("GET /api/avatar", a.requireAuth(a.handleAvatar))
 	mux.HandleFunc("GET /api/messages", a.requireAuth(a.handleMessages))
 	mux.HandleFunc("POST /api/send", a.requireAuth(a.handleSend))
 
@@ -152,6 +155,30 @@ func (a *App) handleChats(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, chats)
+}
+
+// handleAvatar entrega a foto de perfil guardada do chat.
+func (a *App) handleAvatar(w http.ResponseWriter, r *http.Request) {
+	chatID := r.URL.Query().Get("chat")
+	if chatID == "" {
+		http.Error(w, "parâmetro chat é obrigatório", http.StatusBadRequest)
+		return
+	}
+	mime, data, err := a.chatAvatar(r.Context(), chatID)
+	if errors.Is(err, sql.ErrNoRows) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	if mime == "" {
+		mime = "image/jpeg"
+	}
+	w.Header().Set("Content-Type", mime)
+	w.Header().Set("Cache-Control", "private, max-age=3600")
+	_, _ = w.Write(data)
 }
 
 func (a *App) handleMessages(w http.ResponseWriter, r *http.Request) {

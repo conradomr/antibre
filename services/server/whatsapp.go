@@ -4,7 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"io"
 	"log"
+	"net/http"
 	"strings"
 	"time"
 
@@ -50,6 +52,7 @@ func (a *App) startWhatsApp(ctx context.Context) error {
 	} else {
 		go a.loginLoop()
 	}
+	go a.avatarLoop()
 	return nil
 }
 
@@ -113,12 +116,16 @@ func (a *App) handleEvent(event any) {
 	switch value := event.(type) {
 	case *events.Connected:
 		a.setQR("")
+		a.qr.publish(qrEvent{Type: "connected"})
 		log.Println("conectado ao WhatsApp")
+		go a.backfillAvatars()
 	case *events.Disconnected:
+		a.qr.publish(qrEvent{Type: "disconnected"})
 		log.Println("desconectado do WhatsApp")
 	case *events.LoggedOut:
 		log.Println("sessão encerrada no celular")
 		a.setQR("")
+		a.qr.publish(qrEvent{Type: "disconnected"})
 		go a.loginLoop()
 	case *events.Message:
 		a.onMessage(value)
@@ -161,6 +168,7 @@ func (a *App) onMessage(event *events.Message) {
 	if err := a.upsertChat(a.ctx, chatID, a.chatName(a.ctx, event), text, message.TS); err != nil {
 		log.Printf("gravar chat: %v", err)
 	}
+	go a.ensureAvatar(chatID)
 }
 
 // chatName resolve o nome exibível de um chat: grupo, agenda (nos dois
@@ -215,6 +223,126 @@ func ownJID(client *whatsmeow.Client) string {
 		return ""
 	}
 	return client.Store.ID.String()
+}
+
+const maxAvatarBytes = 1 << 20 // 1 MB
+
+var avatarHTTP = &http.Client{Timeout: 20 * time.Second}
+
+// avatarLoop reabastece fotos de perfil vencidas de tempos em tempos.
+func (a *App) avatarLoop() {
+	for {
+		a.backfillAvatars()
+		select {
+		case <-a.ctx.Done():
+			return
+		case <-time.After(10 * time.Minute):
+		}
+	}
+}
+
+// backfillAvatars busca, devagar, as fotos que faltam ou venceram.
+func (a *App) backfillAvatars() {
+	if a.client == nil || !a.client.IsLoggedIn() {
+		return
+	}
+	chats, err := a.chatsForAvatar(a.ctx, 100)
+	if err != nil {
+		log.Printf("listar chats para fotos: %v", err)
+		return
+	}
+	for _, id := range chats {
+		select {
+		case <-a.ctx.Done():
+			return
+		case <-time.After(time.Second):
+		}
+		a.ensureAvatar(id)
+	}
+}
+
+// ensureAvatar busca e guarda a foto de perfil do chat, quando vencida.
+func (a *App) ensureAvatar(chatID string) {
+	if a.client == nil || !a.client.IsConnected() {
+		return
+	}
+
+	a.avatarMu.Lock()
+	if a.avatarFetch == nil {
+		a.avatarFetch = make(map[string]struct{})
+	}
+	if _, busy := a.avatarFetch[chatID]; busy {
+		a.avatarMu.Unlock()
+		return
+	}
+	a.avatarFetch[chatID] = struct{}{}
+	a.avatarMu.Unlock()
+	defer func() {
+		a.avatarMu.Lock()
+		delete(a.avatarFetch, chatID)
+		a.avatarMu.Unlock()
+	}()
+
+	ctx := a.ctx
+	if !a.avatarDue(ctx, chatID) {
+		return
+	}
+
+	chatJID, err := types.ParseJID(chatID)
+	if err != nil {
+		return
+	}
+
+	for _, jid := range a.avatarJIDs(ctx, chatJID) {
+		info, err := a.client.GetProfilePictureInfo(ctx, jid,
+			&whatsmeow.GetProfilePictureParams{Preview: false})
+		if err != nil || info == nil || info.URL == "" {
+			continue
+		}
+
+		resp, err := avatarHTTP.Get(info.URL)
+		if err != nil {
+			continue
+		}
+		data, err := io.ReadAll(io.LimitReader(resp.Body, maxAvatarBytes))
+		resp.Body.Close()
+		if err != nil || resp.StatusCode != http.StatusOK || len(data) == 0 {
+			continue
+		}
+
+		mime := resp.Header.Get("Content-Type")
+		if !strings.HasPrefix(mime, "image/") {
+			mime = http.DetectContentType(data)
+		}
+		if !strings.HasPrefix(mime, "image/") {
+			continue
+		}
+
+		if err := a.setChatAvatar(ctx, chatID, mime, data); err != nil {
+			log.Printf("gravar foto de %s: %v", chatID, err)
+		} else {
+			log.Printf("foto de perfil atualizada: %s", chatID)
+		}
+		return
+	}
+	a.markAvatarAttempt(ctx, chatID)
+}
+
+// avatarJIDs devolve os JIDs pelos quais vale procurar a foto (LID <-> número).
+func (a *App) avatarJIDs(ctx context.Context, chat types.JID) []types.JID {
+	chat = chat.ToNonAD()
+	jids := []types.JID{chat}
+	switch chat.Server {
+	case types.HiddenUserServer:
+		if pn, err := a.client.Store.LIDs.GetPNForLID(ctx, chat); err == nil && !pn.IsEmpty() {
+			jids = append(jids, pn.ToNonAD())
+		}
+	case types.DefaultUserServer, types.LegacyUserServer:
+		if lid, err := a.client.Store.LIDs.GetLIDForPN(ctx, chat); err == nil && !lid.IsEmpty() {
+			jids = append(jids, lid.ToNonAD())
+		}
+	}
+	return jids
 }
 
 // extractText devolve o conteúdo exibível de uma mensagem.

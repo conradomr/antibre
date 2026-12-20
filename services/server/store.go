@@ -40,11 +40,13 @@ type Chat struct {
 	Name     string `json:"name"`
 	LastText string `json:"lastText"`
 	LastTS   int64  `json:"lastTs"`
+	Avatar   bool   `json:"avatar"`
 }
 
 func (a *App) listChats(ctx context.Context, limit int) ([]Chat, error) {
 	rows, err := a.db.QueryContext(ctx,
-		`SELECT id, name, last_text, last_ts FROM chats ORDER BY last_ts DESC, id ASC LIMIT $1`, limit)
+		`SELECT id, name, last_text, last_ts, avatar_data IS NOT NULL
+		 FROM chats ORDER BY last_ts DESC, id ASC LIMIT $1`, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -53,12 +55,67 @@ func (a *App) listChats(ctx context.Context, limit int) ([]Chat, error) {
 	chats := make([]Chat, 0, limit)
 	for rows.Next() {
 		var chat Chat
-		if err := rows.Scan(&chat.ID, &chat.Name, &chat.LastText, &chat.LastTS); err != nil {
+		if err := rows.Scan(&chat.ID, &chat.Name, &chat.LastText, &chat.LastTS, &chat.Avatar); err != nil {
 			return nil, err
 		}
 		chats = append(chats, chat)
 	}
 	return chats, rows.Err()
+}
+
+// setChatAvatar guarda a foto de perfil baixada e marca a tentativa.
+func (a *App) setChatAvatar(ctx context.Context, chatID, mime string, data []byte) error {
+	_, err := a.db.ExecContext(ctx, `
+UPDATE chats SET avatar_mime = $2, avatar_data = $3, avatar_fetched_at = now() WHERE id = $1`,
+		chatID, mime, data)
+	return err
+}
+
+// markAvatarAttempt registra uma tentativa sem foto (contato sem foto ou
+// privacidade), para não insistir a cada mensagem.
+func (a *App) markAvatarAttempt(ctx context.Context, chatID string) {
+	_, _ = a.db.ExecContext(ctx,
+		`UPDATE chats SET avatar_fetched_at = now() WHERE id = $1`, chatID)
+}
+
+func (a *App) chatAvatar(ctx context.Context, chatID string) (string, []byte, error) {
+	var mime string
+	var data []byte
+	err := a.db.QueryRowContext(ctx,
+		`SELECT avatar_mime, avatar_data FROM chats WHERE id = $1 AND avatar_data IS NOT NULL`,
+		chatID).Scan(&mime, &data)
+	return mime, data, err
+}
+
+// avatarDue diz se vale tentar buscar a foto: nunca tentou ou passou do TTL.
+func (a *App) avatarDue(ctx context.Context, chatID string) bool {
+	var due bool
+	err := a.db.QueryRowContext(ctx, `
+SELECT COALESCE(avatar_fetched_at IS NULL OR avatar_fetched_at < now() - interval '7 days', true)
+FROM chats WHERE id = $1`, chatID).Scan(&due)
+	return err == nil && due
+}
+
+// chatsForAvatar lista chats cuja foto está faltando ou vencida.
+func (a *App) chatsForAvatar(ctx context.Context, limit int) ([]string, error) {
+	rows, err := a.db.QueryContext(ctx, `
+SELECT id FROM chats
+WHERE avatar_fetched_at IS NULL OR avatar_fetched_at < now() - interval '7 days'
+ORDER BY last_ts DESC LIMIT $1`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	ids := make([]string, 0, limit)
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
 }
 
 func (a *App) listMessages(ctx context.Context, chatID string, limit int) ([]Message, error) {

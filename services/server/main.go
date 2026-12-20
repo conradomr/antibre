@@ -29,6 +29,9 @@ type App struct {
 	qr *qrHub
 
 	loginMu sync.Mutex
+
+	avatarMu    sync.Mutex
+	avatarFetch map[string]struct{}
 }
 
 func main() {

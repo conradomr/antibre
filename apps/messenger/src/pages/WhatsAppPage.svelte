@@ -28,14 +28,20 @@
     switch (event.type) {
       case 'qr':
         qr = event.code
+        connected = false
         error = ''
         break
       case 'timeout':
         qr = ''
         break
       case 'paired':
+      case 'connected':
         qr = ''
         connected = true
+        break
+      case 'disconnected':
+        connected = false
+        qr = ''
         break
       case 'error':
         error = 'Erro no pareamento. Aguardando novo código…'
@@ -63,47 +69,64 @@
   }
 </script>
 
-<div class="flex w-full flex-col {connected ? 'h-dvh' : 'mx-auto h-dvh max-w-md justify-center gap-4 px-4 py-8'}">
-  <header class="flex items-center justify-between {connected ? 'border-b border-slate-800 px-4 py-3 md:px-6' : ''}">
-    <div>
-      <h1 class="text-lg font-semibold">Antibre Messenger</h1>
-      <p class="text-xs text-slate-400">Conectado como {user}</p>
-    </div>
-    <div class="flex gap-2">
-      {#if connected}
+{#if connected}
+  <div class="flex h-dvh flex-col">
+    <header
+      class="flex items-center justify-between gap-3 border-b border-sand bg-cream-soft px-4 py-2.5 md:px-6"
+    >
+      <div class="flex items-center gap-2.5">
+        <span class="font-display text-xl tracking-wide">Messenger</span>
+      </div>
+      <div class="flex items-center gap-2">
+        <span class="hidden items-center gap-1.5 text-xs text-muted sm:flex">
+          <span class="h-1.5 w-1.5 rounded-full bg-emerald-600"></span>
+          WhatsApp conectado · {user}
+        </span>
         <button
           onclick={disconnect}
-          class="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300 transition hover:bg-slate-800"
+          class="rounded-lg border border-sand px-3 py-1.5 text-xs text-ink/80 transition hover:bg-cream-deep"
         >
-          Desconectar WhatsApp
+          Desconectar
         </button>
-      {/if}
-      <button
-        onclick={signOut}
-        class="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300 transition hover:bg-slate-800"
-      >
-        Sair
-      </button>
-    </div>
-  </header>
-
-  {#if connected}
+        <button
+          onclick={signOut}
+          class="rounded-lg border border-sand px-3 py-1.5 text-xs text-ink/80 transition hover:bg-cream-deep"
+        >
+          Sair
+        </button>
+      </div>
+    </header>
     <ChatApp />
-  {:else}
-    <section class="space-y-4 rounded-2xl border border-slate-800 bg-slate-900 p-6 text-center">
+  </div>
+{:else}
+  <div class="flex h-dvh items-center justify-center px-4">
+    <section class="w-full max-w-md rounded-2xl border border-sand bg-cream-soft p-8 text-center shadow-sm">
+      <div class="mb-6 flex flex-col items-center gap-2">
+        <img src="/icon.png" alt="" class="h-14 w-14 rounded-full" />
+        <h1 class="font-display text-3xl tracking-wide">Messenger</h1>
+        <p class="text-sm text-muted">Conecte seu WhatsApp para começar.</p>
+      </div>
+
       {#if qr}
-        <p class="text-sm text-slate-300">Escaneie com o WhatsApp:</p>
         <div class="flex justify-center">
           <QrCode value={qr} />
         </div>
-        <p class="text-xs text-slate-500">O código se renova sozinho quando expira.</p>
+        <p class="mt-5 text-sm text-ink">WhatsApp → Aparelhos conectados → Conectar aparelho</p>
+        <p class="mt-1 text-xs text-muted">O código se renova sozinho quando expira.</p>
       {:else}
-        <p class="animate-pulse text-sm text-slate-400">Gerando QR code…</p>
+        <p class="animate-pulse py-10 text-sm text-muted">Gerando QR code…</p>
       {/if}
 
       {#if error}
-        <p class="text-xs text-red-400">{error}</p>
+        <p class="mt-3 text-xs text-red-700">{error}</p>
       {/if}
+
+      <button
+        onclick={signOut}
+        class="mt-6 text-xs text-muted underline underline-offset-4 transition hover:text-ink"
+      >
+        Sair
+      </button>
     </section>
-  {/if}
-</div>
+  </div>
+{/if}

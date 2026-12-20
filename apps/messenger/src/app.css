@@ -1,1 +1,20 @@
 @import 'tailwindcss';
+
+@theme {
+  --color-cream: #e7e5da;
+  --color-cream-soft: #efede3;
+  --color-cream-deep: #dedbcc;
+  --color-sand: #d2cebe;
+  --color-ink: #1b1815;
+  --color-muted: #6f6a60;
+  --color-brand: #475b96;
+  --color-brand-dark: #3a4c80;
+  --color-brand-soft: #dde2ef;
+  --font-display: 'Italiana', serif;
+}
+
+/* Scrollbars discretas no tom do tema. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-sand) transparent;
+}

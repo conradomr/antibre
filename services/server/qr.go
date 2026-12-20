@@ -4,7 +4,7 @@ import "sync"
 
 // qrEvent é o estado do pareamento entregue ao messenger.
 type qrEvent struct {
-	Type string `json:"type"` // qr | timeout | paired | error
+	Type string `json:"type"` // qr | timeout | paired | error | connected | disconnected
 	Code string `json:"code,omitempty"`
 }
 

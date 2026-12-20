@@ -28,6 +28,6 @@
   <img
     src={dataUrl}
     alt="QR code de pareamento do WhatsApp"
-    class="h-72 w-72 rounded-xl bg-white p-2"
+    class="h-64 w-64 rounded-xl border border-sand bg-white p-3"
   />
 {/if}
