@@ -138,6 +138,24 @@
   function sameDay(a, b) {
     return new Date(a * 1000).toDateString() === new Date(b * 1000).toDateString()
   }
+
+  const URL_RE = /(https?:\/\/[^\s<>"']+|www\.[^\s<>"']+)/g
+
+  // Separa o texto em trechos normais e links (http(s):// ou www.).
+  function linkify(text) {
+    const parts = []
+    let last = 0
+    for (const match of text.matchAll(URL_RE)) {
+      // pontuação colada no fim do link fica fora dele
+      const url = match[0].replace(/[.,;:!?)\]}]+$/, '')
+      const start = match.index
+      if (start > last) parts.push({ text: text.slice(last, start) })
+      parts.push({ href: url.startsWith('www.') ? `https://${url}` : url, text: url })
+      last = start + url.length
+    }
+    if (last < text.length) parts.push({ text: text.slice(last) })
+    return parts
+  }
 </script>
 
 <div class="flex min-h-0 flex-1 overflow-hidden bg-surface">
@@ -281,7 +299,24 @@
                   />
                 {/if}
                 {#if message.text}
-                  <p class="whitespace-pre-wrap break-words">{message.text}</p>
+                  <p class="whitespace-pre-wrap break-words">
+                    {#each linkify(message.text) as part}
+                      {#if part.href}
+                        <a
+                          href={part.href}
+                          target="_blank"
+                          rel="noreferrer"
+                          class="underline underline-offset-2 {message.fromMe
+                            ? 'text-white'
+                            : 'text-brand'}"
+                        >
+                          {part.text}
+                        </a>
+                      {:else}
+                        {part.text}
+                      {/if}
+                    {/each}
+                  </p>
                 {/if}
                 <p
                   class="mt-0.5 text-right text-[10px] {message.fromMe
