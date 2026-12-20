@@ -28,15 +28,16 @@
   class="flex h-8 w-8 items-center justify-center rounded-lg border border-line text-ink/70 transition hover:bg-hover hover:text-ink {className}"
 >
   {#if dark}
+    <!-- olho fechado (noite) -->
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-4 w-4">
-      <circle cx="12" cy="12" r="4" />
-      <path
-        d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"
-      />
+      <path d="M4 12c2.5 2.8 5.2 4.2 8 4.2s5.5-1.4 8-4.2" stroke-linecap="round" />
+      <path d="M8 15.5l-1 2M12 16.2v2.2M16 15.5l1 2" stroke-linecap="round" />
     </svg>
   {:else}
+    <!-- olho aberto (dia) -->
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-4 w-4">
-      <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />
+      <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z" stroke-linejoin="round" />
+      <circle cx="12" cy="12" r="3" />
     </svg>
   {/if}
 </button>
