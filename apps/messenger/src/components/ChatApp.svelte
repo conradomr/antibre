@@ -219,6 +219,17 @@
                 ? ''
                 : 'mt-2'}"
             >
+            {#if message.mediaKind === 'sticker' && message.hasMedia}
+              <div class="flex flex-col {message.fromMe ? 'items-end' : 'items-start'}">
+                <img
+                  src={`/api/media?id=${encodeURIComponent(message.id)}`}
+                  alt="Figurinha"
+                  loading="lazy"
+                  class="h-36 w-36 object-contain"
+                />
+                <p class="text-[10px] text-muted">{formatTime(message.ts)}</p>
+              </div>
+            {:else}
               <div
                 class="max-w-[85%] rounded-2xl px-3 py-1.5 text-sm md:max-w-[560px] {message.fromMe
                   ? 'rounded-br-md bg-brand text-white'
@@ -253,6 +264,7 @@
                   {formatTime(message.ts)}
                 </p>
               </div>
+            {/if}
             </div>
           {/each}
         </div>

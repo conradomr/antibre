@@ -140,11 +140,15 @@ func (a *App) onMessage(event *events.Message) {
 	}
 
 	image := event.Message.GetImageMessage()
+	sticker := event.Message.GetStickerMessage()
 	text := extractText(event.Message)
 	if image != nil {
 		text = strings.TrimSpace(image.GetCaption())
 	}
-	if text == "" && image == nil {
+	if sticker != nil {
+		text = ""
+	}
+	if text == "" && image == nil && sticker == nil {
 		return
 	}
 
@@ -172,13 +176,16 @@ func (a *App) onMessage(event *events.Message) {
 	preview := text
 	if preview == "" {
 		preview = "[imagem]"
+		if sticker != nil {
+			preview = "[figurinha]"
+		}
 	}
 	if err := a.upsertChat(a.ctx, chatID, a.chatName(a.ctx, event), preview, message.TS); err != nil {
 		log.Printf("gravar chat: %v", err)
 	}
 	go a.ensureAvatar(chatID)
-	if image != nil {
-		go a.storeImage(message.ID, image)
+	if image != nil || sticker != nil {
+		go a.storeMedia(message.ID, image, sticker)
 	}
 }
 
@@ -242,26 +249,38 @@ const maxMediaBytes = 16 << 20 // 16 MB
 
 var avatarHTTP = &http.Client{Timeout: 20 * time.Second}
 
-// storeImage baixa a imagem da mensagem e guarda no banco.
-func (a *App) storeImage(messageID string, image *waE2E.ImageMessage) {
+// storeMedia baixa a imagem ou figurinha da mensagem e guarda no banco.
+func (a *App) storeMedia(messageID string, image *waE2E.ImageMessage, sticker *waE2E.StickerMessage) {
+	var downloadable whatsmeow.DownloadableMessage
+	mime := ""
+	kind := "image"
+	if image != nil {
+		downloadable = image
+		mime = image.GetMimetype()
+	}
+	if sticker != nil {
+		downloadable = sticker
+		mime = sticker.GetMimetype()
+		kind = "sticker"
+	}
+
 	ctx := a.ctx
-	data, err := a.client.Download(ctx, image)
+	data, err := a.client.Download(ctx, downloadable)
 	if err != nil {
-		log.Printf("baixar imagem %s: %v", messageID, err)
+		log.Printf("baixar mídia %s: %v", messageID, err)
 		return
 	}
 	if len(data) == 0 || len(data) > maxMediaBytes {
 		return
 	}
-	mime := image.GetMimetype()
 	if !strings.HasPrefix(mime, "image/") {
 		mime = http.DetectContentType(data)
 	}
 	if !strings.HasPrefix(mime, "image/") {
 		return
 	}
-	if err := a.setMedia(ctx, messageID, mime, data); err != nil {
-		log.Printf("gravar imagem %s: %v", messageID, err)
+	if err := a.setMedia(ctx, messageID, kind, mime, data); err != nil {
+		log.Printf("gravar mídia %s: %v", messageID, err)
 	}
 }
 
