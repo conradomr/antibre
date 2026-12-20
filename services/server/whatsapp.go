@@ -164,6 +164,10 @@ func mediaFromMessage(message *waE2E.Message) *mediaItem {
 		return &mediaItem{kind: "gif", mime: document.GetMimetype(), limit: maxVideoBytes,
 			caption: strings.TrimSpace(document.GetCaption()), downloadable: document}
 	}
+	if audio := message.GetAudioMessage(); audio != nil {
+		return &mediaItem{kind: "audio", mime: audio.GetMimetype(), limit: maxAudioBytes,
+			downloadable: audio}
+	}
 	return nil
 }
 
@@ -213,6 +217,8 @@ func (a *App) onMessage(event *events.Message) {
 			preview = "[gif]"
 		case "video":
 			preview = "[vídeo]"
+		case "audio":
+			preview = "[áudio]"
 		default:
 			preview = "[imagem]"
 		}
@@ -286,6 +292,8 @@ const maxMediaBytes = 16 << 20 // 16 MB
 
 const maxVideoBytes = 64 << 20 // 64 MB
 
+const maxAudioBytes = 32 << 20 // 32 MB
+
 var avatarHTTP = &http.Client{Timeout: 20 * time.Second}
 
 // storeMedia baixa a mídia da mensagem e guarda no banco.
@@ -320,6 +328,8 @@ func mediaAllowed(kind, mime string) bool {
 	switch kind {
 	case "video":
 		return strings.HasPrefix(mime, "video/")
+	case "audio":
+		return strings.HasPrefix(mime, "audio/")
 	case "gif":
 		return strings.HasPrefix(mime, "video/") || mime == "image/gif"
 	default:

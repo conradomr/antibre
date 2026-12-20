@@ -290,6 +290,14 @@
                     ></video>
                   {/if}
                 {/if}
+                {#if message.hasMedia && message.mime?.startsWith('audio/')}
+                  <audio
+                    controls
+                    preload="metadata"
+                    src={`/api/media?id=${encodeURIComponent(message.id)}`}
+                    class="mb-1 max-w-full"
+                  ></audio>
+                {/if}
                 {#if message.hasMedia && message.mediaKind === 'gif' && message.mime === 'image/gif'}
                   <img
                     src={`/api/media?id=${encodeURIComponent(message.id)}`}
