@@ -45,4 +45,4 @@ Migrations run automatically on startup (`migrations/*.sql`, tracked in
 - `GET /api/me`
 - `GET|POST|DELETE /api/users` (authenticated)
 - `GET /api/status`, `GET /api/whatsapp/qr` (SSE), `POST /api/whatsapp/logout`
-- `GET /api/chats`, `GET /api/avatar?chat=…`, `GET /api/messages?chat=…`, `POST /api/send`
+- `GET /api/chats`, `GET /api/avatar?chat=…`, `GET /api/media?id=…`, `GET /api/messages?chat=…`, `POST /api/send`

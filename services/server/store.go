@@ -24,6 +24,8 @@ type Message struct {
 	FromMe     bool   `json:"fromMe"`
 	TS         int64  `json:"ts"`
 	Text       string `json:"text"`
+	HasMedia   bool   `json:"hasMedia"`
+	Mime       string `json:"mime,omitempty"`
 }
 
 func (a *App) insertMessage(ctx context.Context, message Message) error {
@@ -120,8 +122,10 @@ ORDER BY last_ts DESC LIMIT $1`, limit)
 
 func (a *App) listMessages(ctx context.Context, chatID string, limit int) ([]Message, error) {
 	rows, err := a.db.QueryContext(ctx, `
-SELECT id, chat, sender, sender_name, from_me, ts, text
-FROM messages WHERE chat = $1 ORDER BY ts ASC, seq ASC LIMIT $2`, chatID, limit)
+SELECT m.id, m.chat, m.sender, m.sender_name, m.from_me, m.ts, m.text,
+       COALESCE(md.mime, '')
+FROM messages m LEFT JOIN media md ON md.id = m.id
+WHERE m.chat = $1 ORDER BY m.ts ASC, m.seq ASC LIMIT $2`, chatID, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -131,10 +135,29 @@ FROM messages WHERE chat = $1 ORDER BY ts ASC, seq ASC LIMIT $2`, chatID, limit)
 	for rows.Next() {
 		var message Message
 		if err := rows.Scan(&message.ID, &message.Chat, &message.Sender, &message.SenderName,
-			&message.FromMe, &message.TS, &message.Text); err != nil {
+			&message.FromMe, &message.TS, &message.Text, &message.Mime); err != nil {
 			return nil, err
 		}
+		message.HasMedia = message.Mime != ""
 		messages = append(messages, message)
 	}
 	return messages, rows.Err()
+}
+
+// setMedia guarda a mídia baixada de uma mensagem.
+func (a *App) setMedia(ctx context.Context, messageID, mime string, data []byte) error {
+	_, err := a.db.ExecContext(ctx, `
+INSERT INTO media (id, mime, data) VALUES ($1, $2, $3)
+ON CONFLICT (id) DO UPDATE SET mime = excluded.mime, data = excluded.data`,
+		messageID, mime, data)
+	return err
+}
+
+func (a *App) getMedia(ctx context.Context, messageID string) (string, []byte, error) {
+	var mime string
+	var data []byte
+	err := a.db.QueryRowContext(ctx,
+		`SELECT mime, data FROM media WHERE id = $1 AND data IS NOT NULL`, messageID).
+		Scan(&mime, &data)
+	return mime, data, err
 }

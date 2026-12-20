@@ -227,7 +227,24 @@
                 {#if !message.fromMe && !grouped}
                   <p class="mb-0.5 text-[11px] font-semibold text-brand">{message.senderName}</p>
                 {/if}
-                <p class="whitespace-pre-wrap break-words">{message.text}</p>
+                {#if message.hasMedia && message.mime?.startsWith('image/')}
+                  <a
+                    href={`/api/media?id=${encodeURIComponent(message.id)}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    class="mb-1 block"
+                  >
+                    <img
+                      src={`/api/media?id=${encodeURIComponent(message.id)}`}
+                      alt="Imagem"
+                      loading="lazy"
+                      class="max-h-72 w-auto max-w-full rounded-lg object-cover"
+                    />
+                  </a>
+                {/if}
+                {#if message.text}
+                  <p class="whitespace-pre-wrap break-words">{message.text}</p>
+                {/if}
                 <p
                   class="mt-0.5 text-right text-[10px] {message.fromMe
                     ? 'text-white/60'

@@ -42,6 +42,7 @@ func (a *App) router() http.Handler {
 	mux.HandleFunc("POST /api/whatsapp/logout", a.requireAuth(a.handleWhatsAppLogout))
 	mux.HandleFunc("GET /api/chats", a.requireAuth(a.handleChats))
 	mux.HandleFunc("GET /api/avatar", a.requireAuth(a.handleAvatar))
+	mux.HandleFunc("GET /api/media", a.requireAuth(a.handleMedia))
 	mux.HandleFunc("GET /api/messages", a.requireAuth(a.handleMessages))
 	mux.HandleFunc("POST /api/send", a.requireAuth(a.handleSend))
 
@@ -178,6 +179,30 @@ func (a *App) handleAvatar(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", mime)
 	w.Header().Set("Cache-Control", "private, max-age=3600")
+	_, _ = w.Write(data)
+}
+
+// handleMedia entrega a mídia (imagem) guardada de uma mensagem.
+func (a *App) handleMedia(w http.ResponseWriter, r *http.Request) {
+	id := r.URL.Query().Get("id")
+	if id == "" {
+		http.Error(w, "parâmetro id é obrigatório", http.StatusBadRequest)
+		return
+	}
+	mime, data, err := a.getMedia(r.Context(), id)
+	if errors.Is(err, sql.ErrNoRows) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	if mime == "" {
+		mime = "application/octet-stream"
+	}
+	w.Header().Set("Content-Type", mime)
+	w.Header().Set("Cache-Control", "private, max-age=86400")
 	_, _ = w.Write(data)
 }
 

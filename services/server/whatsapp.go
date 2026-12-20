@@ -139,8 +139,12 @@ func (a *App) onMessage(event *events.Message) {
 		return
 	}
 
+	image := event.Message.GetImageMessage()
 	text := extractText(event.Message)
-	if text == "" {
+	if image != nil {
+		text = strings.TrimSpace(image.GetCaption())
+	}
+	if text == "" && image == nil {
 		return
 	}
 
@@ -165,10 +169,17 @@ func (a *App) onMessage(event *events.Message) {
 		log.Printf("gravar mensagem: %v", err)
 		return
 	}
-	if err := a.upsertChat(a.ctx, chatID, a.chatName(a.ctx, event), text, message.TS); err != nil {
+	preview := text
+	if preview == "" {
+		preview = "[imagem]"
+	}
+	if err := a.upsertChat(a.ctx, chatID, a.chatName(a.ctx, event), preview, message.TS); err != nil {
 		log.Printf("gravar chat: %v", err)
 	}
 	go a.ensureAvatar(chatID)
+	if image != nil {
+		go a.storeImage(message.ID, image)
+	}
 }
 
 // chatName resolve o nome exibível de um chat: grupo, agenda (nos dois
@@ -227,7 +238,32 @@ func ownJID(client *whatsmeow.Client) string {
 
 const maxAvatarBytes = 1 << 20 // 1 MB
 
+const maxMediaBytes = 16 << 20 // 16 MB
+
 var avatarHTTP = &http.Client{Timeout: 20 * time.Second}
+
+// storeImage baixa a imagem da mensagem e guarda no banco.
+func (a *App) storeImage(messageID string, image *waE2E.ImageMessage) {
+	ctx := a.ctx
+	data, err := a.client.Download(ctx, image)
+	if err != nil {
+		log.Printf("baixar imagem %s: %v", messageID, err)
+		return
+	}
+	if len(data) == 0 || len(data) > maxMediaBytes {
+		return
+	}
+	mime := image.GetMimetype()
+	if !strings.HasPrefix(mime, "image/") {
+		mime = http.DetectContentType(data)
+	}
+	if !strings.HasPrefix(mime, "image/") {
+		return
+	}
+	if err := a.setMedia(ctx, messageID, mime, data); err != nil {
+		log.Printf("gravar imagem %s: %v", messageID, err)
+	}
+}
 
 // avatarLoop reabastece fotos de perfil vencidas de tempos em tempos.
 func (a *App) avatarLoop() {
