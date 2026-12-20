@@ -141,14 +141,18 @@ func (a *App) onMessage(event *events.Message) {
 
 	image := event.Message.GetImageMessage()
 	sticker := event.Message.GetStickerMessage()
+	video := event.Message.GetVideoMessage()
 	text := extractText(event.Message)
 	if image != nil {
 		text = strings.TrimSpace(image.GetCaption())
 	}
+	if video != nil {
+		text = strings.TrimSpace(video.GetCaption())
+	}
 	if sticker != nil {
 		text = ""
 	}
-	if text == "" && image == nil && sticker == nil {
+	if text == "" && image == nil && sticker == nil && video == nil {
 		return
 	}
 
@@ -175,17 +179,21 @@ func (a *App) onMessage(event *events.Message) {
 	}
 	preview := text
 	if preview == "" {
-		preview = "[imagem]"
-		if sticker != nil {
+		switch {
+		case sticker != nil:
 			preview = "[figurinha]"
+		case video != nil:
+			preview = "[vídeo]"
+		default:
+			preview = "[imagem]"
 		}
 	}
 	if err := a.upsertChat(a.ctx, chatID, a.chatName(a.ctx, event), preview, message.TS); err != nil {
 		log.Printf("gravar chat: %v", err)
 	}
 	go a.ensureAvatar(chatID)
-	if image != nil || sticker != nil {
-		go a.storeMedia(message.ID, image, sticker)
+	if image != nil || sticker != nil || video != nil {
+		go a.storeMedia(message.ID, image, sticker, video)
 	}
 }
 
@@ -247,21 +255,26 @@ const maxAvatarBytes = 1 << 20 // 1 MB
 
 const maxMediaBytes = 16 << 20 // 16 MB
 
+const maxVideoBytes = 64 << 20 // 64 MB
+
 var avatarHTTP = &http.Client{Timeout: 20 * time.Second}
 
-// storeMedia baixa a imagem ou figurinha da mensagem e guarda no banco.
-func (a *App) storeMedia(messageID string, image *waE2E.ImageMessage, sticker *waE2E.StickerMessage) {
+// storeMedia baixa a imagem, figurinha ou vídeo da mensagem e guarda no banco.
+func (a *App) storeMedia(messageID string, image *waE2E.ImageMessage, sticker *waE2E.StickerMessage, video *waE2E.VideoMessage) {
 	var downloadable whatsmeow.DownloadableMessage
 	mime := ""
 	kind := "image"
-	if image != nil {
-		downloadable = image
-		mime = image.GetMimetype()
-	}
-	if sticker != nil {
-		downloadable = sticker
-		mime = sticker.GetMimetype()
+	limit := maxMediaBytes
+	switch {
+	case image != nil:
+		downloadable, mime = image, image.GetMimetype()
+	case sticker != nil:
+		downloadable, mime = sticker, sticker.GetMimetype()
 		kind = "sticker"
+	case video != nil:
+		downloadable, mime = video, video.GetMimetype()
+		kind = "video"
+		limit = maxVideoBytes
 	}
 
 	ctx := a.ctx
@@ -270,13 +283,17 @@ func (a *App) storeMedia(messageID string, image *waE2E.ImageMessage, sticker *w
 		log.Printf("baixar mídia %s: %v", messageID, err)
 		return
 	}
-	if len(data) == 0 || len(data) > maxMediaBytes {
+	if len(data) == 0 || len(data) > limit {
 		return
 	}
-	if !strings.HasPrefix(mime, "image/") {
+	prefix := "image/"
+	if kind == "video" {
+		prefix = "video/"
+	}
+	if !strings.HasPrefix(mime, prefix) {
 		mime = http.DetectContentType(data)
 	}
-	if !strings.HasPrefix(mime, "image/") {
+	if !strings.HasPrefix(mime, prefix) {
 		return
 	}
 	if err := a.setMedia(ctx, messageID, kind, mime, data); err != nil {

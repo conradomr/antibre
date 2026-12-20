@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -203,7 +204,8 @@ func (a *App) handleMedia(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", mime)
 	w.Header().Set("Cache-Control", "private, max-age=86400")
-	_, _ = w.Write(data)
+	// ServeContent suporta Range, necessário para o player de vídeo.
+	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(data))
 }
 
 func (a *App) handleMessages(w http.ResponseWriter, r *http.Request) {

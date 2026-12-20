@@ -253,6 +253,14 @@
                     />
                   </a>
                 {/if}
+                {#if message.hasMedia && message.mime?.startsWith('video/')}
+                  <video
+                    controls
+                    preload="metadata"
+                    src={`/api/media?id=${encodeURIComponent(message.id)}`}
+                    class="mb-1 max-h-72 max-w-full rounded-lg bg-black"
+                  ></video>
+                {/if}
                 {#if message.text}
                   <p class="whitespace-pre-wrap break-words">{message.text}</p>
                 {/if}
