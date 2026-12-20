@@ -197,7 +197,7 @@
       </header>
 
       <div bind:this={scrollEl} class="min-h-0 flex-1 overflow-y-auto px-4 py-4">
-        <div class="mx-auto flex max-w-2xl flex-col gap-0.5">
+        <div class="flex flex-col gap-0.5">
           {#each messages as message, i (message.id)}
             {@const prev = messages[i - 1]}
             {@const showDate = !prev || !sameDay(prev.ts, message.ts)}
@@ -220,7 +220,7 @@
                 : 'mt-2'}"
             >
               <div
-                class="max-w-[85%] rounded-2xl px-3 py-1.5 text-sm sm:max-w-[75%] {message.fromMe
+                class="max-w-[85%] rounded-2xl px-3 py-1.5 text-sm md:max-w-[560px] {message.fromMe
                   ? 'rounded-br-md bg-brand text-white'
                   : 'rounded-bl-md border border-line bg-raised text-ink'}"
               >
@@ -242,7 +242,7 @@
       </div>
 
       <form onsubmit={submit} class="border-t border-line bg-panel p-3">
-        <div class="mx-auto flex max-w-2xl items-end gap-2">
+        <div class="flex items-end gap-2">
           <textarea
             bind:value={draft}
             onkeydown={onKeydown}
