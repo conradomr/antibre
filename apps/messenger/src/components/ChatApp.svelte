@@ -4,6 +4,7 @@
     fetchChats,
     fetchMessages,
     sendMessage,
+    sendMedia,
     addLabel,
     removeLabel,
     fetchLists,
@@ -21,6 +22,8 @@
   let error = $state('')
   let search = $state('')
   let scrollEl = $state(null)
+  let fileInput = $state(null)
+  let attachment = $state(null) // { file, name, preview }
   let chatMenu = $state(null) // { chatId, x, y }
   let labelMenu = $state(null) // { chatId, x, y, label, color }
   let lists = $state([])
@@ -112,7 +115,25 @@
   async function submit(event) {
     event?.preventDefault()
     const text = draft.trim()
-    if (!text || !active) return
+    if ((!text && !attachment) || !active) return
+
+    if (attachment) {
+      const file = attachment.file
+      const caption = text
+      clearAttachment()
+      draft = ''
+      try {
+        await sendMedia(active, file, caption)
+        await loadMessages()
+        await loadChats()
+        scrollToEnd()
+      } catch (err) {
+        error = err.message
+        draft = caption
+      }
+      return
+    }
+
     draft = ''
     try {
       await sendMessage(active, text)
@@ -123,6 +144,23 @@
       error = err.message
       draft = text
     }
+  }
+
+  function pickFile(event) {
+    const file = event.currentTarget.files?.[0]
+    event.currentTarget.value = ''
+    if (!file) return
+    clearAttachment()
+    attachment = {
+      file,
+      name: file.name,
+      preview: file.type.startsWith('image/') ? URL.createObjectURL(file) : '',
+    }
+  }
+
+  function clearAttachment() {
+    if (attachment?.preview) URL.revokeObjectURL(attachment.preview)
+    attachment = null
   }
 
   function onKeydown(event) {
@@ -570,6 +608,34 @@
                     class="mb-1 max-h-72 w-auto max-w-full rounded-lg"
                   />
                 {/if}
+                {#if message.hasMedia && message.mediaKind === 'document'}
+                  <a
+                    href={`/api/media?id=${encodeURIComponent(message.id)}`}
+                    download={message.fileName || undefined}
+                    class="mb-1 flex items-center gap-2 rounded-lg border border-line bg-ink/5 px-2.5 py-2 text-xs transition hover:bg-ink/10"
+                  >
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      class="h-4 w-4 shrink-0"
+                    >
+                      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" stroke-linejoin="round" />
+                      <path d="M14 2v6h6" stroke-linejoin="round" />
+                    </svg>
+                    <span class="min-w-0 flex-1 truncate">{message.fileName || 'arquivo'}</span>
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      class="h-4 w-4 shrink-0"
+                    >
+                      <path d="M12 3v12m0 0 4-4m-4 4-4-4M5 21h14" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                  </a>
+                {/if}
                 {#if message.text}
                   <p class="whitespace-pre-wrap break-words">
                     {#each linkify(message.text) as part}
@@ -605,7 +671,55 @@
       </div>
 
       <form onsubmit={submit} class="border-t border-line bg-panel p-3">
+        {#if attachment}
+          <div
+            class="mx-auto mb-2 flex max-w-2xl items-center gap-2 rounded-lg border border-line bg-field px-3 py-1.5 text-xs"
+          >
+            {#if attachment.preview}
+              <img src={attachment.preview} alt="" class="h-8 w-8 rounded object-cover" />
+            {:else}
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                class="h-4 w-4 shrink-0 text-muted"
+              >
+                <path
+                  d="m21.4 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            {/if}
+            <span class="min-w-0 flex-1 truncate">{attachment.name}</span>
+            <button
+              type="button"
+              onclick={clearAttachment}
+              aria-label="Remover anexo"
+              class="text-muted transition hover:text-ink"
+            >
+              ×
+            </button>
+          </div>
+        {/if}
         <div class="flex items-end gap-2">
+          <input bind:this={fileInput} type="file" class="hidden" onchange={pickFile} />
+          <button
+            type="button"
+            onclick={() => fileInput?.click()}
+            aria-label="Anexar arquivo"
+            title="Anexar arquivo"
+            class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-line text-ink/70 transition hover:bg-hover"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-4 w-4">
+              <path
+                d="m21.4 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+          </button>
           <textarea
             bind:value={draft}
             onkeydown={onKeydown}
@@ -616,7 +730,7 @@
           <button
             type="submit"
             aria-label="Enviar"
-            disabled={!draft.trim()}
+            disabled={!draft.trim() && !attachment}
             class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand text-white transition hover:bg-brand-strong disabled:opacity-40"
           >
             <svg viewBox="0 0 24 24" fill="currentColor" class="h-4 w-4">

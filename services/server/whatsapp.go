@@ -138,6 +138,7 @@ func (a *App) handleEvent(event any) {
 type mediaItem struct {
 	kind         string
 	mime         string
+	fileName     string
 	limit        int
 	caption      string
 	downloadable whatsmeow.DownloadableMessage
@@ -161,10 +162,15 @@ func mediaFromMessage(message *waE2E.Message) *mediaItem {
 		return &mediaItem{kind: kind, mime: video.GetMimetype(), limit: maxVideoBytes,
 			caption: strings.TrimSpace(video.GetCaption()), downloadable: video}
 	}
-	if document := message.GetDocumentMessage(); document != nil &&
-		strings.HasPrefix(document.GetMimetype(), "image/gif") {
-		return &mediaItem{kind: "gif", mime: document.GetMimetype(), limit: maxVideoBytes,
-			caption: strings.TrimSpace(document.GetCaption()), downloadable: document}
+	if document := message.GetDocumentMessage(); document != nil {
+		mime := document.GetMimetype()
+		kind := "document"
+		if strings.HasPrefix(mime, "image/gif") {
+			kind = "gif"
+		}
+		return &mediaItem{kind: kind, mime: mime, limit: maxVideoBytes,
+			caption: strings.TrimSpace(document.GetCaption()),
+			fileName: document.GetFileName(), downloadable: document}
 	}
 	if audio := message.GetAudioMessage(); audio != nil {
 		return &mediaItem{kind: "audio", mime: audio.GetMimetype(), limit: maxAudioBytes,
@@ -376,7 +382,7 @@ func (a *App) storeMedia(messageID string, media *mediaItem) {
 	if !mediaAllowed(media.kind, mime) {
 		return
 	}
-	if err := a.setMedia(ctx, messageID, media.kind, mime, data); err != nil {
+	if err := a.setMedia(ctx, messageID, media.kind, mime, media.fileName, data); err != nil {
 		log.Printf("gravar mídia %s: %v", messageID, err)
 	}
 }
@@ -390,6 +396,8 @@ func mediaAllowed(kind, mime string) bool {
 		return strings.HasPrefix(mime, "audio/")
 	case "gif":
 		return strings.HasPrefix(mime, "video/") || mime == "image/gif"
+	case "document":
+		return mime != ""
 	default:
 		return strings.HasPrefix(mime, "image/")
 	}

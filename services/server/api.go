@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"os"
@@ -15,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/types"
 )
@@ -24,8 +26,9 @@ const (
 	defaultMsgLimit = 200
 	maxMessageLimit = 500
 	maxSendBody     = 64 << 10
-	maxProfileBody  = 2 << 20 // 2 MB (foto do perfil em base64)
-	maxProfilePhoto = 1 << 20 // 1 MB depois de decodificada
+	maxUploadBytes  = 64 << 20 // 64 MB por arquivo enviado
+	maxProfileBody  = 2 << 20  // 2 MB (foto do perfil em base64)
+	maxProfilePhoto = 1 << 20  // 1 MB depois de decodificada
 )
 
 func (a *App) router() http.Handler {
@@ -60,6 +63,7 @@ func (a *App) router() http.Handler {
 	mux.HandleFunc("GET /api/media", a.requireAuth(a.handleMedia))
 	mux.HandleFunc("GET /api/messages", a.requireAuth(a.handleMessages))
 	mux.HandleFunc("POST /api/send", a.requireAuth(a.handleSend))
+	mux.HandleFunc("POST /api/send-media", a.requireAuth(a.handleSendMedia))
 
 	// frontend compilado, se existir
 	if _, err := os.Stat(a.cfg.WebDir); err == nil {
@@ -590,6 +594,180 @@ func (a *App) handleWhatsAppLogout(w http.ResponseWriter, r *http.Request) {
 	}
 	go a.loginLoop()
 	writeJSON(w, http.StatusOK, map[string]any{"connected": false})
+}
+
+// handleSendMedia envia foto, vídeo, áudio ou arquivo pelo WhatsApp.
+func (a *App) handleSendMedia(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseMultipartForm(8 << 20); err != nil {
+		http.Error(w, "envio inválido ou grande demais", http.StatusBadRequest)
+		return
+	}
+	chatID := strings.TrimSpace(r.FormValue("chat"))
+	caption := strings.TrimSpace(r.FormValue("caption"))
+	if chatID == "" {
+		http.Error(w, "chat é obrigatório", http.StatusBadRequest)
+		return
+	}
+	if !a.client.IsConnected() {
+		http.Error(w, "WhatsApp desconectado", http.StatusServiceUnavailable)
+		return
+	}
+	jid, err := parseChatJID(chatID)
+	if err != nil {
+		http.Error(w, "chat inválido", http.StatusBadRequest)
+		return
+	}
+
+	file, header, err := r.FormFile("file")
+	if err != nil {
+		http.Error(w, "arquivo é obrigatório", http.StatusBadRequest)
+		return
+	}
+	defer file.Close()
+	data, err := io.ReadAll(io.LimitReader(file, maxUploadBytes+1))
+	if err != nil {
+		http.Error(w, "falha ao ler o arquivo", http.StatusBadRequest)
+		return
+	}
+	if len(data) == 0 {
+		http.Error(w, "arquivo vazio", http.StatusBadRequest)
+		return
+	}
+	if len(data) > maxUploadBytes {
+		http.Error(w, "arquivo grande demais (máx. 64 MB)", http.StatusRequestEntityTooLarge)
+		return
+	}
+
+	mime := header.Header.Get("Content-Type")
+	if mime == "" || mime == "application/octet-stream" {
+		mime = http.DetectContentType(data)
+	}
+	kind, mediaType := mediaCategory(mime)
+	fileName := header.Filename
+
+	// assina a legenda com o apelido, como no envio de texto
+	if caption != "" {
+		if user, ok := a.sessionUser(r); ok {
+			if profile, err := a.getUserProfile(r.Context(), user); err == nil {
+				caption = signText(profile.Nickname, caption)
+			}
+		}
+	}
+
+	upload, err := a.client.Upload(r.Context(), data, mediaType)
+	if err != nil {
+		log.Printf("subir mídia: %v", err)
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	outgoing := buildMediaMessage(upload, mime, fileName, caption)
+	response, err := a.client.SendMessage(r.Context(), jid, outgoing,
+		whatsmeow.SendRequestExtra{MediaHandle: upload.Handle})
+	if err != nil {
+		log.Printf("enviar mídia: %v", err)
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+
+	ts := response.Timestamp.Unix()
+	if ts <= 0 {
+		ts = time.Now().Unix()
+	}
+	id := string(response.ID)
+	message := Message{
+		ID:         id,
+		Chat:       chatID,
+		Sender:     ownJID(a.client),
+		SenderName: "Você",
+		FromMe:     true,
+		TS:         ts,
+		Text:       caption,
+		Status:     "sent",
+		HasMedia:   true,
+		Mime:       mime,
+		MediaKind:  kind,
+		FileName:   fileName,
+	}
+	if err := a.insertMessage(r.Context(), message); err != nil {
+		log.Printf("gravar mensagem enviada: %v", err)
+	}
+	if err := a.setMedia(r.Context(), id, kind, mime, fileName, data); err != nil {
+		log.Printf("gravar mídia enviada: %v", err)
+	}
+	preview := caption
+	if preview == "" {
+		preview = "[" + kind + "]"
+	}
+	if err := a.upsertChat(r.Context(), chatID, "", preview, ts); err != nil {
+		log.Printf("atualizar chat: %v", err)
+	}
+	writeJSON(w, http.StatusOK, message)
+}
+
+// mediaCategory classifica o arquivo e escolhe o tipo de upload.
+func mediaCategory(mime string) (string, whatsmeow.MediaType) {
+	switch {
+	case strings.HasPrefix(mime, "image/"):
+		return "image", whatsmeow.MediaImage
+	case strings.HasPrefix(mime, "video/"):
+		return "video", whatsmeow.MediaVideo
+	case strings.HasPrefix(mime, "audio/"):
+		return "audio", whatsmeow.MediaAudio
+	default:
+		return "document", whatsmeow.MediaDocument
+	}
+}
+
+// buildMediaMessage monta a mensagem de mídia a partir do upload.
+func buildMediaMessage(upload whatsmeow.UploadResponse, mime, fileName, caption string) *waE2E.Message {
+	switch {
+	case strings.HasPrefix(mime, "image/"):
+		return &waE2E.Message{ImageMessage: &waE2E.ImageMessage{
+			URL:           &upload.URL,
+			Mimetype:      &mime,
+			Caption:       &caption,
+			FileSHA256:    upload.FileSHA256,
+			FileLength:    &upload.FileLength,
+			MediaKey:      upload.MediaKey,
+			FileEncSHA256: upload.FileEncSHA256,
+			DirectPath:    &upload.DirectPath,
+		}}
+	case strings.HasPrefix(mime, "video/"):
+		return &waE2E.Message{VideoMessage: &waE2E.VideoMessage{
+			URL:           &upload.URL,
+			Mimetype:      &mime,
+			Caption:       &caption,
+			FileSHA256:    upload.FileSHA256,
+			FileLength:    &upload.FileLength,
+			MediaKey:      upload.MediaKey,
+			FileEncSHA256: upload.FileEncSHA256,
+			DirectPath:    &upload.DirectPath,
+		}}
+	case strings.HasPrefix(mime, "audio/"):
+		ptt := false
+		return &waE2E.Message{AudioMessage: &waE2E.AudioMessage{
+			URL:           &upload.URL,
+			Mimetype:      &mime,
+			FileSHA256:    upload.FileSHA256,
+			FileLength:    &upload.FileLength,
+			MediaKey:      upload.MediaKey,
+			FileEncSHA256: upload.FileEncSHA256,
+			DirectPath:    &upload.DirectPath,
+			PTT:           &ptt,
+		}}
+	default:
+		return &waE2E.Message{DocumentMessage: &waE2E.DocumentMessage{
+			URL:           &upload.URL,
+			Mimetype:      &mime,
+			Caption:       &caption,
+			FileName:      &fileName,
+			FileSHA256:    upload.FileSHA256,
+			FileLength:    &upload.FileLength,
+			MediaKey:      upload.MediaKey,
+			FileEncSHA256: upload.FileEncSHA256,
+			DirectPath:    &upload.DirectPath,
+		}}
+	}
 }
 
 // signText assina a mensagem com o apelido em negrito, quando houver.

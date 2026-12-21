@@ -64,3 +64,21 @@ export const fetchMessages = (chat, limit = 200) =>
   request(`/api/messages?chat=${encodeURIComponent(chat)}&limit=${limit}`)
 
 export const sendMessage = (chat, text) => postJSON('/api/send', { chat, text })
+
+// Envia arquivo (foto, vídeo, áudio ou documento) via multipart.
+export async function sendMedia(chat, file, caption = '') {
+  const form = new FormData()
+  form.append('chat', chat)
+  form.append('caption', caption)
+  form.append('file', file)
+  const res = await fetch(PREFIX + '/api/send-media', { method: 'POST', body: form })
+  if (res.status === 401) {
+    window.dispatchEvent(new Event('antibre:unauthorized'))
+    throw new Error('Não autenticado')
+  }
+  if (!res.ok) {
+    const text = (await res.text()).trim()
+    throw new Error(text || `Erro ${res.status}`)
+  }
+  return res.json()
+}

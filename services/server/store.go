@@ -28,6 +28,7 @@ type Message struct {
 	HasMedia   bool   `json:"hasMedia"`
 	Mime       string `json:"mime,omitempty"`
 	MediaKind  string `json:"mediaKind,omitempty"`
+	FileName   string `json:"fileName,omitempty"`
 }
 
 func (a *App) insertMessage(ctx context.Context, message Message) error {
@@ -297,7 +298,7 @@ ORDER BY last_ts DESC LIMIT $1`, limit)
 func (a *App) listMessages(ctx context.Context, chatID string, limit int) ([]Message, error) {
 	rows, err := a.db.QueryContext(ctx, `
 SELECT m.id, m.chat, m.sender, m.sender_name, m.from_me, m.ts, m.text, m.status,
-       COALESCE(md.mime, ''), COALESCE(md.kind, '')
+       COALESCE(md.mime, ''), COALESCE(md.kind, ''), COALESCE(md.file_name, '')
 FROM messages m LEFT JOIN media md ON md.id = m.id
 WHERE m.chat = $1 ORDER BY m.ts ASC, m.seq ASC LIMIT $2`, chatID, limit)
 	if err != nil {
@@ -310,7 +311,7 @@ WHERE m.chat = $1 ORDER BY m.ts ASC, m.seq ASC LIMIT $2`, chatID, limit)
 		var message Message
 		if err := rows.Scan(&message.ID, &message.Chat, &message.Sender, &message.SenderName,
 			&message.FromMe, &message.TS, &message.Text, &message.Status,
-			&message.Mime, &message.MediaKind); err != nil {
+			&message.Mime, &message.MediaKind, &message.FileName); err != nil {
 			return nil, err
 		}
 		message.HasMedia = message.Mime != ""
@@ -320,11 +321,15 @@ WHERE m.chat = $1 ORDER BY m.ts ASC, m.seq ASC LIMIT $2`, chatID, limit)
 }
 
 // setMedia guarda a mídia baixada de uma mensagem.
-func (a *App) setMedia(ctx context.Context, messageID, kind, mime string, data []byte) error {
+func (a *App) setMedia(ctx context.Context, messageID, kind, mime, fileName string, data []byte) error {
 	_, err := a.db.ExecContext(ctx, `
-INSERT INTO media (id, kind, mime, data) VALUES ($1, $2, $3, $4)
-ON CONFLICT (id) DO UPDATE SET kind = excluded.kind, mime = excluded.mime, data = excluded.data`,
-		messageID, kind, mime, data)
+INSERT INTO media (id, kind, mime, file_name, data) VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (id) DO UPDATE SET
+    kind = excluded.kind,
+    mime = excluded.mime,
+    file_name = CASE WHEN excluded.file_name <> '' THEN excluded.file_name ELSE media.file_name END,
+    data = excluded.data`,
+		messageID, kind, mime, fileName, data)
 	return err
 }
 
