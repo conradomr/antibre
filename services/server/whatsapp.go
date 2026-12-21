@@ -201,13 +201,17 @@ func (a *App) onMessage(event *events.Message) {
 	if event.Info.Chat == types.StatusBroadcastJID {
 		return
 	}
+	if reaction := event.Message.GetReactionMessage(); reaction != nil {
+		a.onReaction(event, reaction)
+		return
+	}
 	if targetID, newText := editInfo(event); targetID != "" && newText != "" {
 		if err := a.updateMessageText(a.ctx, targetID, newText); err != nil {
 			log.Printf("editar mensagem %s: %v", targetID, err)
 		}
 		return
 	}
-	if event.Message.GetReactionMessage() != nil || event.Message.GetProtocolMessage() != nil {
+	if event.Message.GetProtocolMessage() != nil {
 		return
 	}
 
@@ -293,6 +297,21 @@ func (a *App) onReceipt(receipt *events.Receipt) {
 		if err := a.updateMessageStatus(a.ctx, string(id), status); err != nil {
 			log.Printf("atualizar status de %s: %v", id, err)
 		}
+	}
+}
+
+// onReaction grava a reação recebida (ou enviada por outro aparelho).
+func (a *App) onReaction(event *events.Message, reaction *waE2E.ReactionMessage) {
+	target := reaction.GetKey().GetID()
+	if target == "" {
+		return
+	}
+	sender := event.Info.Sender.String()
+	if event.Info.IsFromMe {
+		sender = ownJID(a.client)
+	}
+	if err := a.upsertReaction(a.ctx, target, sender, reaction.GetText()); err != nil {
+		log.Printf("gravar reação de %s: %v", target, err)
 	}
 }
 

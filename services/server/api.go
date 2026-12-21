@@ -64,6 +64,7 @@ func (a *App) router() http.Handler {
 	mux.HandleFunc("GET /api/messages", a.requireAuth(a.handleMessages))
 	mux.HandleFunc("POST /api/send", a.requireAuth(a.handleSend))
 	mux.HandleFunc("POST /api/send-media", a.requireAuth(a.handleSendMedia))
+	mux.HandleFunc("POST /api/react", a.requireAuth(a.handleReact))
 
 	// frontend compilado, se existir
 	if _, err := os.Stat(a.cfg.WebDir); err == nil {
@@ -702,6 +703,57 @@ func (a *App) handleSendMedia(w http.ResponseWriter, r *http.Request) {
 		log.Printf("atualizar chat: %v", err)
 	}
 	writeJSON(w, http.StatusOK, message)
+}
+
+// handleReact envia (ou remove, com emoji vazio) uma reação a uma mensagem.
+func (a *App) handleReact(w http.ResponseWriter, r *http.Request) {
+	var request struct {
+		Chat      string `json:"chat"`
+		MessageID string `json:"messageId"`
+		Emoji     string `json:"emoji"`
+	}
+	if !decodeJSON(w, r, &request) {
+		return
+	}
+	request.Chat = strings.TrimSpace(request.Chat)
+	request.MessageID = strings.TrimSpace(request.MessageID)
+	request.Emoji = strings.TrimSpace(request.Emoji)
+	if request.Chat == "" || request.MessageID == "" {
+		http.Error(w, "chat e messageId são obrigatórios", http.StatusBadRequest)
+		return
+	}
+	if len(request.Emoji) > 32 {
+		http.Error(w, "emoji inválido", http.StatusBadRequest)
+		return
+	}
+	if !a.client.IsConnected() {
+		http.Error(w, "WhatsApp desconectado", http.StatusServiceUnavailable)
+		return
+	}
+	jid, err := parseChatJID(request.Chat)
+	if err != nil {
+		http.Error(w, "chat inválido", http.StatusBadRequest)
+		return
+	}
+
+	// remetente original entra na key da reação (essencial em grupos)
+	sender := jid
+	if raw, err := a.messageSender(r.Context(), request.MessageID); err == nil && raw != "" {
+		if parsed, err := types.ParseJID(raw); err == nil {
+			sender = parsed
+		}
+	}
+
+	if _, err := a.client.SendMessage(r.Context(), jid,
+		a.client.BuildReaction(jid, sender.ToNonAD(), request.MessageID, request.Emoji)); err != nil {
+		log.Printf("enviar reação: %v", err)
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	if err := a.upsertReaction(r.Context(), request.MessageID, ownJID(a.client), request.Emoji); err != nil {
+		log.Printf("gravar reação enviada: %v", err)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
 // mediaCategory classifica o arquivo e escolhe o tipo de upload.

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"sort"
 )
 
 // upsertChat mantém a conversa com o texto e o horário da última mensagem.
@@ -17,18 +18,25 @@ ON CONFLICT (id) DO UPDATE SET
 }
 
 type Message struct {
-	ID         string `json:"id"`
-	Chat       string `json:"chat"`
-	Sender     string `json:"sender"`
-	SenderName string `json:"senderName"`
-	FromMe     bool   `json:"fromMe"`
-	TS         int64  `json:"ts"`
-	Text       string `json:"text"`
-	Status     string `json:"status,omitempty"`
-	HasMedia   bool   `json:"hasMedia"`
-	Mime       string `json:"mime,omitempty"`
-	MediaKind  string `json:"mediaKind,omitempty"`
-	FileName   string `json:"fileName,omitempty"`
+	ID         string     `json:"id"`
+	Chat       string     `json:"chat"`
+	Sender     string     `json:"sender"`
+	SenderName string     `json:"senderName"`
+	FromMe     bool       `json:"fromMe"`
+	TS         int64      `json:"ts"`
+	Text       string     `json:"text"`
+	Status     string     `json:"status,omitempty"`
+	HasMedia   bool       `json:"hasMedia"`
+	Mime       string     `json:"mime,omitempty"`
+	MediaKind  string     `json:"mediaKind,omitempty"`
+	FileName   string     `json:"fileName,omitempty"`
+	Reactions  []Reaction `json:"reactions,omitempty"`
+}
+
+type Reaction struct {
+	Emoji string `json:"emoji"`
+	Count int    `json:"count"`
+	Mine  bool   `json:"mine"`
 }
 
 func (a *App) insertMessage(ctx context.Context, message Message) error {
@@ -317,7 +325,88 @@ WHERE m.chat = $1 ORDER BY m.ts ASC, m.seq ASC LIMIT $2`, chatID, limit)
 		message.HasMedia = message.Mime != ""
 		messages = append(messages, message)
 	}
-	return messages, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if err := a.attachReactions(ctx, messages); err != nil {
+		return nil, err
+	}
+	return messages, nil
+}
+
+// attachReactions agrupa as reações nas mensagens devolvidas.
+func (a *App) attachReactions(ctx context.Context, messages []Message) error {
+	if len(messages) == 0 {
+		return nil
+	}
+	rows, err := a.db.QueryContext(ctx, `SELECT message_id, sender, emoji FROM reactions`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+
+	own := ownJID(a.client)
+	position := make(map[string]int, len(messages))
+	for i := range messages {
+		position[messages[i].ID] = i
+	}
+	type group struct {
+		count int
+		mine  bool
+	}
+	pending := make(map[int]map[string]*group)
+	for rows.Next() {
+		var messageID, sender, emoji string
+		if err := rows.Scan(&messageID, &sender, &emoji); err != nil {
+			return err
+		}
+		index, ok := position[messageID]
+		if !ok || emoji == "" {
+			continue
+		}
+		if pending[index] == nil {
+			pending[index] = make(map[string]*group)
+		}
+		entry := pending[index][emoji]
+		if entry == nil {
+			entry = &group{}
+			pending[index][emoji] = entry
+		}
+		entry.count++
+		if sender == own {
+			entry.mine = true
+		}
+	}
+	for index, emojis := range pending {
+		reactions := make([]Reaction, 0, len(emojis))
+		for emoji, entry := range emojis {
+			reactions = append(reactions, Reaction{Emoji: emoji, Count: entry.count, Mine: entry.mine})
+		}
+		sort.Slice(reactions, func(i, j int) bool { return reactions[i].Emoji < reactions[j].Emoji })
+		messages[index].Reactions = reactions
+	}
+	return rows.Err()
+}
+
+// upsertReaction grava (ou remove, com emoji vazio) a reação de alguém.
+func (a *App) upsertReaction(ctx context.Context, messageID, sender, emoji string) error {
+	if emoji == "" {
+		_, err := a.db.ExecContext(ctx,
+			`DELETE FROM reactions WHERE message_id = $1 AND sender = $2`, messageID, sender)
+		return err
+	}
+	_, err := a.db.ExecContext(ctx, `
+INSERT INTO reactions (message_id, sender, emoji) VALUES ($1, $2, $3)
+ON CONFLICT (message_id, sender) DO UPDATE SET emoji = excluded.emoji`,
+		messageID, sender, emoji)
+	return err
+}
+
+func (a *App) messageSender(ctx context.Context, messageID string) (string, error) {
+	var sender string
+	err := a.db.QueryRowContext(ctx,
+		`SELECT sender FROM messages WHERE id = $1`, messageID).Scan(&sender)
+	return sender, err
 }
 
 // setMedia guarda a mídia baixada de uma mensagem.

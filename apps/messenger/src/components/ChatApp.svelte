@@ -5,6 +5,7 @@
     fetchMessages,
     sendMessage,
     sendMedia,
+    reactTo,
     addLabel,
     removeLabel,
     fetchLists,
@@ -24,6 +25,8 @@
   let scrollEl = $state(null)
   let fileInput = $state(null)
   let attachment = $state(null) // { file, name, preview }
+  let reacting = $state(null) // id da mensagem com a paleta aberta
+  let messageMenu = $state(null) // { id, x, y }
   let chatMenu = $state(null) // { chatId, x, y }
   let labelMenu = $state(null) // { chatId, x, y, label, color }
   let lists = $state([])
@@ -163,6 +166,32 @@
     attachment = null
   }
 
+  const REACT_EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '🙏']
+
+  function openMessageMenu(event, message) {
+    event.preventDefault()
+    messageMenu = { id: message.id, ...menuPosition(event, 150, 70) }
+    chatMenu = null
+    labelMenu = null
+    listMenu = null
+    chipMenu = null
+    listEditor = null
+  }
+
+  // Reage (ou remove a própria reação, se for o mesmo emoji).
+  async function react(message, emoji) {
+    reacting = null
+    const mine = message.reactions?.find(
+      (reaction) => reaction.mine && reaction.emoji === emoji,
+    )
+    try {
+      await reactTo(active, message.id, mine ? '' : emoji)
+      await loadMessages()
+    } catch (err) {
+      error = err.message
+    }
+  }
+
   function onKeydown(event) {
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault()
@@ -202,6 +231,7 @@
     listMenu = null
     chipMenu = null
     listEditor = null
+    messageMenu = null
   }
 
   async function applyLabel() {
@@ -535,9 +565,10 @@
               </div>
             {/if}
             <div
-              class="flex {message.fromMe ? 'justify-end' : 'justify-start'} {grouped
+              class="flex items-center gap-1 {message.fromMe ? 'justify-end' : 'justify-start'} {grouped
                 ? ''
                 : 'mt-2'}"
+              oncontextmenu={(event) => openMessageMenu(event, message)}
             >
             {#if message.mediaKind === 'sticker' && message.hasMedia}
               <div class="flex flex-col {message.fromMe ? 'items-end' : 'items-start'}">
@@ -666,6 +697,51 @@
               </div>
             {/if}
             </div>
+
+            {#if reacting === message.id}
+              <div class="mt-1 flex {message.fromMe ? 'justify-end' : 'justify-start'}">
+                <div
+                  class="flex items-center gap-1 rounded-full border border-line bg-panel px-2 py-1 shadow-lg"
+                >
+                  {#each REACT_EMOJIS as emoji}
+                    <button
+                      onclick={() => react(message, emoji)}
+                      class="text-base transition hover:scale-110"
+                    >
+                      {emoji}
+                    </button>
+                  {/each}
+                  <button
+                    onclick={() => (reacting = null)}
+                    aria-label="Fechar"
+                    class="ml-1 text-xs text-muted transition hover:text-ink"
+                  >
+                    ×
+                  </button>
+                </div>
+              </div>
+            {/if}
+
+            {#if message.reactions?.length}
+              <div
+                class="mt-1 flex flex-wrap gap-1 {message.fromMe
+                  ? 'justify-end'
+                  : 'justify-start'}"
+              >
+                {#each message.reactions as reaction (reaction.emoji)}
+                  <button
+                    onclick={() => react(message, reaction.emoji)}
+                    class="flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[11px] transition {reaction.mine
+                      ? 'border-brand bg-brand-soft'
+                      : 'border-line bg-panel hover:bg-hover'}"
+                    title={reaction.mine ? 'Remover sua reação' : 'Reagir também'}
+                  >
+                    <span>{reaction.emoji}</span>
+                    <span class="text-muted">{reaction.count}</span>
+                  </button>
+                {/each}
+              </div>
+            {/if}
           {/each}
         </div>
       </div>
@@ -749,6 +825,37 @@
       <p class="px-4 pb-2 text-xs text-danger">{error}</p>
     {/if}
   </section>
+
+  {#if messageMenu}
+    <!-- ações da mensagem (botão direito) -->
+    <div
+      class="fixed z-50 w-36 rounded-xl border border-line bg-panel py-1 shadow-lg"
+      style="left: {messageMenu.x}px; top: {messageMenu.y}px"
+      role="menu"
+      onclick={(event) => event.stopPropagation()}
+    >
+      <button
+        onclick={() => {
+          reacting = messageMenu.id
+          messageMenu = null
+        }}
+        class="flex w-full items-center gap-2 px-3 py-2 text-left text-sm transition hover:bg-hover"
+      >
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          class="h-4 w-4 text-muted"
+        >
+          <circle cx="12" cy="12" r="9" />
+          <path d="M8.5 14.5c1 1.2 2.2 1.8 3.5 1.8s2.5-.6 3.5-1.8" stroke-linecap="round" />
+          <path d="M9 9.5h.01M15 9.5h.01" stroke-linecap="round" stroke-width="2.5" />
+        </svg>
+        Reagir
+      </button>
+    </div>
+  {/if}
 
   {#if chatMenu && menuChat}
     <!-- ações da conversa (botão direito) -->

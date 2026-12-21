@@ -65,6 +65,8 @@ export const fetchMessages = (chat, limit = 200) =>
 
 export const sendMessage = (chat, text) => postJSON('/api/send', { chat, text })
 
+export const reactTo = (chat, messageId, emoji) => postJSON('/api/react', { chat, messageId, emoji })
+
 // Envia arquivo (foto, vídeo, áudio ou documento) via multipart.
 export async function sendMedia(chat, file, caption = '') {
   const form = new FormData()
