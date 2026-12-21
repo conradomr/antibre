@@ -191,6 +191,10 @@ func editInfo(event *events.Message) (targetID, text string) {
 // onMessage grava a mensagem recebida (ou enviada por outro aparelho) e
 // atualiza a conversa.
 func (a *App) onMessage(event *events.Message) {
+	// status do WhatsApp não é conversa: não grava
+	if event.Info.Chat == types.StatusBroadcastJID {
+		return
+	}
 	if targetID, newText := editInfo(event); targetID != "" && newText != "" {
 		if err := a.updateMessageText(a.ctx, targetID, newText); err != nil {
 			log.Printf("editar mensagem %s: %v", targetID, err)
