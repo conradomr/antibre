@@ -1,6 +1,6 @@
 <script>
   import { onDestroy, onMount } from 'svelte'
-  import { fetchChats, fetchMessages, sendMessage } from '../lib/api.js'
+  import { fetchChats, fetchMessages, sendMessage, addLabel, removeLabel } from '../lib/api.js'
   import Avatar from './Avatar.svelte'
 
   let chats = $state([])
@@ -10,6 +10,15 @@
   let error = $state('')
   let search = $state('')
   let scrollEl = $state(null)
+  let chatMenu = $state(null) // { chatId, x, y }
+  let labelMenu = $state(null) // { chatId, x, y, label, color }
+
+  const menuChat = $derived(
+    chatMenu ? (chats.find((chat) => chat.id === chatMenu.chatId) ?? null) : null,
+  )
+  const labelChat = $derived(
+    labelMenu ? (chats.find((chat) => chat.id === labelMenu.chatId) ?? null) : null,
+  )
 
   let chatsTimer = null
   let messagesTimer = null
@@ -92,6 +101,78 @@
       event.preventDefault()
       submit()
     }
+  }
+
+  // --- menu de contexto (botão direito na conversa) ---
+
+  const DEFAULT_LABEL_COLOR = '#475b96'
+
+  // posição do menu limitada à janela
+  function menuPosition(event, width, height) {
+    return {
+      x: Math.max(8, Math.min(event.clientX, window.innerWidth - width - 12)),
+      y: Math.max(8, Math.min(event.clientY, window.innerHeight - height)),
+    }
+  }
+
+  function openChatMenu(event, chat) {
+    event.preventDefault()
+    chatMenu = { chatId: chat.id, ...menuPosition(event, 180, 120) }
+    labelMenu = null
+  }
+
+  function openLabelEditor() {
+    if (!chatMenu) return
+    const { chatId, x, y } = chatMenu
+    const chat = chats.find((item) => item.id === chatId)
+    chatMenu = null
+    labelMenu = { chatId, x, y, label: '', color: chat?.labels?.[0]?.color || DEFAULT_LABEL_COLOR }
+  }
+
+  function closeMenus() {
+    chatMenu = null
+    labelMenu = null
+  }
+
+  async function applyLabel() {
+    if (!labelMenu) return
+    const label = labelMenu.label.trim()
+    if (!label) return
+    const { chatId, color } = labelMenu
+    try {
+      const created = await addLabel(chatId, label, color)
+      chats = chats.map((item) =>
+        item.id === chatId
+          ? { ...item, labels: [...(item.labels ?? []), { id: created.id, label, color }] }
+          : item,
+      )
+      labelMenu.label = ''
+    } catch (err) {
+      error = err.message
+    }
+  }
+
+  async function removeChatLabel(chatId, tag) {
+    try {
+      await removeLabel(tag.id)
+      chats = chats.map((item) =>
+        item.id === chatId
+          ? { ...item, labels: (item.labels ?? []).filter((entry) => entry.id !== tag.id) }
+          : item,
+      )
+    } catch (err) {
+      error = err.message
+    }
+  }
+
+  // cor de texto que contrasta com a cor escolhida (pode ser qualquer uma)
+  function contrastColor(hex) {
+    const value = hex.replace('#', '')
+    const r = parseInt(value.slice(0, 2), 16)
+    const g = parseInt(value.slice(2, 4), 16)
+    const b = parseInt(value.slice(4, 6), 16)
+    const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255
+    return luminance > 0.6 ? '#1b1815' : '#ffffff'
   }
 
   function formatTime(ts) {
@@ -205,6 +286,7 @@
         <li>
           <button
             onclick={() => selectChat(chat.id)}
+            oncontextmenu={(event) => openChatMenu(event, chat)}
             class="flex w-full items-center gap-3 px-3 py-2.5 text-left transition {chat.id ===
             active
               ? 'bg-brand-soft'
@@ -217,6 +299,18 @@
                 <span class="shrink-0 text-[11px] text-muted">{formatWhen(chat.lastTs)}</span>
               </span>
               <span class="block truncate text-xs text-muted">{chat.lastText}</span>
+              {#if chat.labels?.length}
+                <span class="mt-1 flex flex-wrap gap-1">
+                  {#each chat.labels as tag (tag.id)}
+                    <span
+                      class="inline-flex w-fit items-center rounded-full px-2 py-0.5 text-[10px] font-medium"
+                      style="background: {tag.color}; color: {contrastColor(tag.color)}"
+                    >
+                      {tag.label}
+                    </span>
+                  {/each}
+                </span>
+              {/if}
             </span>
           </button>
         </li>
@@ -396,4 +490,112 @@
       <p class="px-4 pb-2 text-xs text-danger">{error}</p>
     {/if}
   </section>
+
+  {#if chatMenu && menuChat}
+    <!-- ações da conversa (botão direito) -->
+    <div
+      class="fixed z-50 w-44 rounded-xl border border-line bg-panel py-1 shadow-lg"
+      style="left: {chatMenu.x}px; top: {chatMenu.y}px"
+      role="menu"
+      onclick={(event) => event.stopPropagation()}
+    >
+      <button
+        onclick={openLabelEditor}
+        class="flex w-full items-center gap-2 px-3 py-2 text-left text-sm transition hover:bg-hover"
+      >
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          class="h-4 w-4 text-muted"
+        >
+          <path
+            d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"
+            stroke-linejoin="round"
+          />
+          <circle cx="7.5" cy="7.5" r="1" />
+        </svg>
+        Etiqueta
+      </button>
+    </div>
+  {/if}
+
+  {#if labelMenu && labelChat}
+    <!-- etiquetas da conversa (botão direito → Etiqueta) -->
+    <div
+      class="fixed z-50 w-64 rounded-xl border border-line bg-panel p-3 shadow-lg"
+      style="left: {labelMenu.x}px; top: {labelMenu.y}px"
+      role="menu"
+      onclick={(event) => event.stopPropagation()}
+    >
+      <p class="mb-2 truncate text-xs text-muted">
+        Etiquetas de {labelChat.name || labelChat.id}
+      </p>
+
+      {#if labelChat.labels?.length}
+        <div class="mb-2 flex flex-wrap gap-1">
+          {#each labelChat.labels as tag (tag.id)}
+            <span
+              class="inline-flex items-center gap-1 rounded-full py-0.5 pl-2 pr-1 text-[10px] font-medium"
+              style="background: {tag.color}; color: {contrastColor(tag.color)}"
+            >
+              {tag.label}
+              <button
+                onclick={() => removeChatLabel(labelChat.id, tag)}
+                aria-label="Remover etiqueta {tag.label}"
+                title="Remover"
+                class="rounded-full px-1 leading-none opacity-70 transition hover:opacity-100"
+              >
+                ×
+              </button>
+            </span>
+          {/each}
+        </div>
+      {/if}
+
+      <input
+        bind:value={labelMenu.label}
+        maxlength="32"
+        placeholder="Nome da etiqueta"
+        class="w-full rounded-lg border border-line bg-field px-2.5 py-1.5 text-sm outline-none transition focus:border-brand"
+        onkeydown={(event) => {
+          if (event.key === 'Enter') applyLabel()
+        }}
+      />
+      <div class="mt-2 flex items-center gap-2">
+        <input
+          type="color"
+          bind:value={labelMenu.color}
+          aria-label="Cor da etiqueta"
+          class="h-8 w-10 cursor-pointer rounded border border-line bg-field p-0.5"
+        />
+        <span class="text-xs text-muted">{labelMenu.color}</span>
+        {#if labelMenu.label.trim()}
+          <span
+            class="ml-auto truncate rounded-full px-2 py-0.5 text-[10px] font-medium"
+            style="background: {labelMenu.color}; color: {contrastColor(labelMenu.color)}"
+          >
+            {labelMenu.label.trim()}
+          </span>
+        {/if}
+      </div>
+      <div class="mt-3 flex justify-end">
+        <button
+          onclick={applyLabel}
+          disabled={!labelMenu.label.trim()}
+          class="rounded-lg bg-brand px-3 py-1.5 text-xs font-medium text-white transition hover:bg-brand-strong disabled:opacity-50"
+        >
+          Adicionar
+        </button>
+      </div>
+    </div>
+  {/if}
 </div>
+
+<svelte:window
+  onclick={closeMenus}
+  onkeydown={(event) => {
+    if (event.key === 'Escape') closeMenus()
+  }}
+/>

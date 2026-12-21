@@ -59,12 +59,19 @@ func (a *App) updateMessageText(ctx context.Context, messageID, text string) err
 	return err
 }
 
+type ChatLabel struct {
+	ID    int64  `json:"id"`
+	Label string `json:"label"`
+	Color string `json:"color"`
+}
+
 type Chat struct {
-	ID       string `json:"id"`
-	Name     string `json:"name"`
-	LastText string `json:"lastText"`
-	LastTS   int64  `json:"lastTs"`
-	Avatar   bool   `json:"avatar"`
+	ID       string      `json:"id"`
+	Name     string      `json:"name"`
+	LastText string      `json:"lastText"`
+	LastTS   int64       `json:"lastTs"`
+	Avatar   bool        `json:"avatar"`
+	Labels   []ChatLabel `json:"labels"`
 }
 
 func (a *App) listChats(ctx context.Context, limit int) ([]Chat, error) {
@@ -77,14 +84,54 @@ func (a *App) listChats(ctx context.Context, limit int) ([]Chat, error) {
 	defer rows.Close()
 
 	chats := make([]Chat, 0, limit)
+	index := make(map[string]int, limit)
 	for rows.Next() {
 		var chat Chat
 		if err := rows.Scan(&chat.ID, &chat.Name, &chat.LastText, &chat.LastTS, &chat.Avatar); err != nil {
 			return nil, err
 		}
+		chat.Labels = []ChatLabel{}
+		index[chat.ID] = len(chats)
 		chats = append(chats, chat)
 	}
-	return chats, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	labelRows, err := a.db.QueryContext(ctx, `SELECT id, chat, label, color FROM chat_labels ORDER BY id`)
+	if err != nil {
+		return nil, err
+	}
+	defer labelRows.Close()
+	for labelRows.Next() {
+		var chat string
+		var label ChatLabel
+		if err := labelRows.Scan(&label.ID, &chat, &label.Label, &label.Color); err != nil {
+			return nil, err
+		}
+		if position, ok := index[chat]; ok {
+			chats[position].Labels = append(chats[position].Labels, label)
+		}
+	}
+	return chats, labelRows.Err()
+}
+
+// addChatLabel cria uma etiqueta numa conversa e devolve o id gerado.
+func (a *App) addChatLabel(ctx context.Context, chatID, label, color string) (int64, error) {
+	var id int64
+	err := a.db.QueryRowContext(ctx,
+		`INSERT INTO chat_labels (chat, label, color) VALUES ($1, $2, $3) RETURNING id`,
+		chatID, label, color).Scan(&id)
+	return id, err
+}
+
+func (a *App) deleteChatLabel(ctx context.Context, id int64) (bool, error) {
+	result, err := a.db.ExecContext(ctx, `DELETE FROM chat_labels WHERE id = $1`, id)
+	if err != nil {
+		return false, err
+	}
+	affected, err := result.RowsAffected()
+	return affected > 0, err
 }
 
 // setChatAvatar guarda a foto de perfil baixada e marca a tentativa.

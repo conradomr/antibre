@@ -9,6 +9,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -42,6 +43,8 @@ func (a *App) router() http.Handler {
 	mux.HandleFunc("GET /api/whatsapp/qr", a.requireAuth(a.handleWhatsAppQR))
 	mux.HandleFunc("POST /api/whatsapp/logout", a.requireAuth(a.handleWhatsAppLogout))
 	mux.HandleFunc("GET /api/chats", a.requireAuth(a.handleChats))
+	mux.HandleFunc("POST /api/label", a.requireAuth(a.handleLabel))
+	mux.HandleFunc("DELETE /api/label", a.requireAuth(a.handleLabel))
 	mux.HandleFunc("GET /api/avatar", a.requireAuth(a.handleAvatar))
 	mux.HandleFunc("GET /api/media", a.requireAuth(a.handleMedia))
 	mux.HandleFunc("GET /api/messages", a.requireAuth(a.handleMessages))
@@ -158,6 +161,63 @@ func (a *App) handleChats(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, chats)
 }
+
+// handleLabel cria ou remove etiquetas de uma conversa.
+func (a *App) handleLabel(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodDelete {
+		id, err := strconv.ParseInt(r.URL.Query().Get("id"), 10, 64)
+		if err != nil || id <= 0 {
+			http.Error(w, "id inválido", http.StatusBadRequest)
+			return
+		}
+		found, err := a.deleteChatLabel(r.Context(), id)
+		if err != nil {
+			serverError(w, err)
+			return
+		}
+		if !found {
+			http.Error(w, "etiqueta não encontrada", http.StatusNotFound)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+		return
+	}
+
+	var request struct {
+		Chat  string `json:"chat"`
+		Label string `json:"label"`
+		Color string `json:"color"`
+	}
+	if !decodeJSON(w, r, &request) {
+		return
+	}
+	request.Chat = strings.TrimSpace(request.Chat)
+	request.Label = strings.TrimSpace(request.Label)
+	request.Color = strings.TrimSpace(request.Color)
+	if request.Chat == "" || request.Label == "" {
+		http.Error(w, "chat e label são obrigatórios", http.StatusBadRequest)
+		return
+	}
+	if len(request.Label) > 32 {
+		http.Error(w, "etiqueta longa demais (máx. 32 caracteres)", http.StatusBadRequest)
+		return
+	}
+	if request.Color == "" {
+		request.Color = "#475b96"
+	}
+	if !hexColor.MatchString(request.Color) {
+		http.Error(w, "cor inválida (use #rrggbb)", http.StatusBadRequest)
+		return
+	}
+	id, err := a.addChatLabel(r.Context(), request.Chat, request.Label, request.Color)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"id": id})
+}
+
+var hexColor = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
 
 // handleAvatar entrega a foto de perfil guardada do chat.
 func (a *App) handleAvatar(w http.ResponseWriter, r *http.Request) {

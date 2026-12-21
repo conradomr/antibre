@@ -37,6 +37,10 @@ export const whatsappLogout = () => postJSON('/api/whatsapp/logout')
 
 export const fetchChats = () => request('/api/chats')
 
+export const addLabel = (chat, label, color) => postJSON('/api/label', { chat, label, color })
+
+export const removeLabel = (id) => request(`/api/label?id=${id}`, { method: 'DELETE' })
+
 export const fetchMessages = (chat, limit = 200) =>
   request(`/api/messages?chat=${encodeURIComponent(chat)}&limit=${limit}`)
 
