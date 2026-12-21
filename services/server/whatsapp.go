@@ -213,6 +213,9 @@ func (a *App) onMessage(event *events.Message) {
 	if text == "" && media == nil {
 		return
 	}
+	if mentions := a.mentionNames(a.ctx, event.Message); len(mentions) > 0 {
+		text = replaceMentions(text, mentions)
+	}
 
 	senderName := event.Info.PushName
 	sender := event.Info.Sender.String()
@@ -506,6 +509,76 @@ func (a *App) avatarJIDs(ctx context.Context, chat types.JID) []types.JID {
 		}
 	}
 	return jids
+}
+
+// messageContextInfo devolve o ContextInfo da mensagem, se houver.
+func messageContextInfo(message *waE2E.Message) *waE2E.ContextInfo {
+	if extended := message.GetExtendedTextMessage(); extended != nil {
+		return extended.GetContextInfo()
+	}
+	if image := message.GetImageMessage(); image != nil {
+		return image.GetContextInfo()
+	}
+	if video := message.GetVideoMessage(); video != nil {
+		return video.GetContextInfo()
+	}
+	if document := message.GetDocumentMessage(); document != nil {
+		return document.GetContextInfo()
+	}
+	return nil
+}
+
+// mentionNames resolve os JIDs mencionados (@) para nomes exibíveis.
+func (a *App) mentionNames(ctx context.Context, message *waE2E.Message) map[string]string {
+	contextInfo := messageContextInfo(message)
+	if contextInfo == nil || len(contextInfo.GetMentionedJID()) == 0 {
+		return nil
+	}
+
+	names := make(map[string]string)
+	for _, raw := range contextInfo.GetMentionedJID() {
+		jid, err := types.ParseJID(raw)
+		if err != nil {
+			continue
+		}
+		candidates := a.avatarJIDs(ctx, jid.ToNonAD())
+		name := ""
+		for _, candidate := range candidates {
+			contact, err := a.client.Store.Contacts.GetContact(ctx, candidate)
+			if err != nil {
+				continue
+			}
+			for _, field := range []string{contact.FullName, contact.FirstName, contact.PushName, contact.BusinessName} {
+				if strings.TrimSpace(field) != "" {
+					name = field
+					break
+				}
+			}
+			if name != "" {
+				break
+			}
+		}
+		for _, candidate := range candidates {
+			if name != "" {
+				names[candidate.User] = name
+			}
+		}
+		if name == "" {
+			names[jid.User] = jid.User
+		}
+	}
+	return names
+}
+
+// replaceMentions troca "@<número>" pelos nomes resolvidos.
+func replaceMentions(text string, mentions map[string]string) string {
+	for user, name := range mentions {
+		if name == "" || name == user {
+			continue
+		}
+		text = strings.ReplaceAll(text, "@"+user, "@"+name)
+	}
+	return text
 }
 
 // extractText devolve o conteúdo exibível de uma mensagem.
