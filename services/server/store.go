@@ -72,11 +72,12 @@ type Chat struct {
 	LastTS   int64       `json:"lastTs"`
 	Avatar   bool        `json:"avatar"`
 	Labels   []ChatLabel `json:"labels"`
+	ListID   int64       `json:"listId"`
 }
 
 func (a *App) listChats(ctx context.Context, limit int) ([]Chat, error) {
 	rows, err := a.db.QueryContext(ctx,
-		`SELECT id, name, last_text, last_ts, avatar_data IS NOT NULL
+		`SELECT id, name, last_text, last_ts, avatar_data IS NOT NULL, COALESCE(list_id, 0)
 		 FROM chats ORDER BY last_ts DESC, id ASC LIMIT $1`, limit)
 	if err != nil {
 		return nil, err
@@ -87,7 +88,8 @@ func (a *App) listChats(ctx context.Context, limit int) ([]Chat, error) {
 	index := make(map[string]int, limit)
 	for rows.Next() {
 		var chat Chat
-		if err := rows.Scan(&chat.ID, &chat.Name, &chat.LastText, &chat.LastTS, &chat.Avatar); err != nil {
+		if err := rows.Scan(&chat.ID, &chat.Name, &chat.LastText, &chat.LastTS, &chat.Avatar,
+			&chat.ListID); err != nil {
 			return nil, err
 		}
 		chat.Labels = []ChatLabel{}
@@ -127,6 +129,71 @@ func (a *App) addChatLabel(ctx context.Context, chatID, label, color string) (in
 
 func (a *App) deleteChatLabel(ctx context.Context, id int64) (bool, error) {
 	result, err := a.db.ExecContext(ctx, `DELETE FROM chat_labels WHERE id = $1`, id)
+	if err != nil {
+		return false, err
+	}
+	affected, err := result.RowsAffected()
+	return affected > 0, err
+}
+
+type ChatList struct {
+	ID    int64  `json:"id"`
+	Name  string `json:"name"`
+	Fixed bool   `json:"fixed"`
+}
+
+func (a *App) listChatLists(ctx context.Context) ([]ChatList, error) {
+	rows, err := a.db.QueryContext(ctx, `
+SELECT id, name, fixed FROM chat_lists
+ORDER BY fixed DESC, CASE name WHEN 'Entrada' THEN 0 WHEN 'Meus' THEN 1 WHEN 'Outros' THEN 2 ELSE 3 END, id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	lists := make([]ChatList, 0)
+	for rows.Next() {
+		var list ChatList
+		if err := rows.Scan(&list.ID, &list.Name, &list.Fixed); err != nil {
+			return nil, err
+		}
+		lists = append(lists, list)
+	}
+	return lists, rows.Err()
+}
+
+func (a *App) createChatList(ctx context.Context, name string) (ChatList, error) {
+	var list ChatList
+	err := a.db.QueryRowContext(ctx,
+		`INSERT INTO chat_lists (name) VALUES ($1) RETURNING id, name, fixed`, name).
+		Scan(&list.ID, &list.Name, &list.Fixed)
+	return list, err
+}
+
+// renameChatList e deleteChatList não mexem nas listas fixas.
+func (a *App) renameChatList(ctx context.Context, id int64, name string) (bool, error) {
+	result, err := a.db.ExecContext(ctx,
+		`UPDATE chat_lists SET name = $2 WHERE id = $1 AND NOT fixed`, id, name)
+	if err != nil {
+		return false, err
+	}
+	affected, err := result.RowsAffected()
+	return affected > 0, err
+}
+
+func (a *App) deleteChatList(ctx context.Context, id int64) (bool, error) {
+	result, err := a.db.ExecContext(ctx, `DELETE FROM chat_lists WHERE id = $1 AND NOT fixed`, id)
+	if err != nil {
+		return false, err
+	}
+	affected, err := result.RowsAffected()
+	return affected > 0, err
+}
+
+// assignChatList põe a conversa na lista (0 = sem lista).
+func (a *App) assignChatList(ctx context.Context, chatID string, listID int64) (bool, error) {
+	result, err := a.db.ExecContext(ctx,
+		`UPDATE chats SET list_id = NULLIF($2, 0) WHERE id = $1`, chatID, listID)
 	if err != nil {
 		return false, err
 	}

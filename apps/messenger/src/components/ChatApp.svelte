@@ -1,6 +1,17 @@
 <script>
   import { onDestroy, onMount } from 'svelte'
-  import { fetchChats, fetchMessages, sendMessage, addLabel, removeLabel } from '../lib/api.js'
+  import {
+    fetchChats,
+    fetchMessages,
+    sendMessage,
+    addLabel,
+    removeLabel,
+    fetchLists,
+    createList,
+    renameList,
+    deleteList,
+    assignList,
+  } from '../lib/api.js'
   import Avatar from './Avatar.svelte'
 
   let chats = $state([])
@@ -12,6 +23,11 @@
   let scrollEl = $state(null)
   let chatMenu = $state(null) // { chatId, x, y }
   let labelMenu = $state(null) // { chatId, x, y, label, color }
+  let lists = $state([])
+  let selectedList = $state(0) // id da lista selecionada (0 até carregar)
+  let listMenu = $state(null) // { chatId, x, y }
+  let chipMenu = $state(null) // { list, x, y }
+  let listEditor = $state(null) // { mode, id, name, x, y }
 
   const menuChat = $derived(
     chatMenu ? (chats.find((chat) => chat.id === chatMenu.chatId) ?? null) : null,
@@ -25,18 +41,31 @@
 
   const activeChat = $derived(chats.find((chat) => chat.id === active) ?? null)
 
+  const entradaId = $derived(lists.find((list) => list.fixed && list.name === 'Entrada')?.id ?? 0)
+
+  // conversas visíveis numa lista; Entrada é o inbox (sem lista + entrada)
+  function chatsInList(id) {
+    if (!id) return chats
+    if (id === entradaId) return chats.filter((chat) => !chat.listId || chat.listId === id)
+    return chats.filter((chat) => chat.listId === id)
+  }
+
   const filteredChats = $derived.by(() => {
+    let result = chatsInList(selectedList)
     const term = search.trim().toLowerCase()
-    if (!term) return chats
-    return chats.filter(
-      (chat) =>
-        (chat.name || chat.id).toLowerCase().includes(term) ||
-        chat.lastText.toLowerCase().includes(term),
-    )
+    if (term) {
+      result = result.filter(
+        (chat) =>
+          (chat.name || chat.id).toLowerCase().includes(term) ||
+          chat.lastText.toLowerCase().includes(term),
+      )
+    }
+    return result
   })
 
   onMount(() => {
     loadChats()
+    loadLists()
     chatsTimer = setInterval(loadChats, 5000)
   })
 
@@ -132,6 +161,9 @@
   function closeMenus() {
     chatMenu = null
     labelMenu = null
+    listMenu = null
+    chipMenu = null
+    listEditor = null
   }
 
   async function applyLabel() {
@@ -160,6 +192,102 @@
           ? { ...item, labels: (item.labels ?? []).filter((entry) => entry.id !== tag.id) }
           : item,
       )
+    } catch (err) {
+      error = err.message
+    }
+  }
+
+  // --- listas de conversas ---
+
+  const listAssignChat = $derived(
+    listMenu ? (chats.find((chat) => chat.id === listMenu.chatId) ?? null) : null,
+  )
+
+  async function loadLists() {
+    try {
+      lists = await fetchLists()
+      if (!lists.some((list) => list.id === selectedList)) {
+        selectedList =
+          lists.find((list) => list.fixed && list.name === 'Entrada')?.id ?? lists[0]?.id ?? 0
+      }
+    } catch (err) {
+      error = err.message
+    }
+  }
+
+  function countInList(id) {
+    return chatsInList(id).length
+  }
+
+  function openListMenu() {
+    if (!chatMenu) return
+    const position = menuPosition({ clientX: chatMenu.x, clientY: chatMenu.y }, 200, 220)
+    listMenu = { chatId: chatMenu.chatId, ...position }
+    chatMenu = null
+  }
+
+  async function assignChat(listId) {
+    if (!listMenu) return
+    const { chatId } = listMenu
+    try {
+      await assignList(chatId, listId)
+      chats = chats.map((chat) => (chat.id === chatId ? { ...chat, listId } : chat))
+      listMenu = null
+    } catch (err) {
+      error = err.message
+    }
+  }
+
+  function openChipMenu(event, list) {
+    event.preventDefault()
+    if (list.fixed) return
+    chipMenu = { list, ...menuPosition(event, 150, 100) }
+    chatMenu = null
+    labelMenu = null
+    listMenu = null
+  }
+
+  function openListEditor(event, list = null) {
+    const position = event
+      ? menuPosition(event, 230, 140)
+      : { x: chipMenu?.x ?? 200, y: chipMenu?.y ?? 200 }
+    listEditor = {
+      mode: list ? 'rename' : 'create',
+      id: list?.id ?? 0,
+      name: list?.name ?? '',
+      ...position,
+    }
+    chipMenu = null
+  }
+
+  async function saveList() {
+    if (!listEditor) return
+    const name = listEditor.name.trim()
+    if (!name) return
+    const { mode, id } = listEditor
+    try {
+      if (mode === 'create') {
+        const created = await createList(name)
+        lists = [...lists, created]
+        selectedList = created.id
+      } else {
+        await renameList(id, name)
+        lists = lists.map((list) => (list.id === id ? { ...list, name } : list))
+      }
+      listEditor = null
+    } catch (err) {
+      error = err.message
+    }
+  }
+
+  async function removeList(list) {
+    chipMenu = null
+    if (!window.confirm(`Excluir a lista "${list.name}"?`)) return
+    try {
+      await deleteList(list.id)
+      lists = lists.filter((item) => item.id !== list.id)
+      chats = chats.map((chat) => (chat.listId === list.id ? { ...chat, listId: 0 } : chat))
+      if (selectedList === list.id) selectedList = 0
     } catch (err) {
       error = err.message
     }
@@ -281,6 +409,21 @@
         />
       </label>
     </div>
+
+    <div class="flex flex-wrap items-center gap-1.5 border-b border-line px-3 py-2">
+      {#each lists as list (list.id)}
+        <button
+          onclick={() => (selectedList = list.id)}
+          oncontextmenu={(event) => openChipMenu(event, list)}
+          class="rounded-full px-2.5 py-1 text-xs transition {selectedList === list.id
+            ? 'bg-brand text-white'
+            : 'border border-line text-ink/80 hover:bg-hover'}"
+        >
+          {list.name}
+          <span class="ml-1 opacity-60">{countInList(list.id)}</span>
+        </button>
+      {/each}
+    </div>
     <ul class="min-h-0 flex-1 overflow-y-auto">
       {#each filteredChats as chat (chat.id)}
         <li>
@@ -318,7 +461,9 @@
         <li class="px-4 py-10 text-center text-xs text-muted">
           {search
             ? 'Nada encontrado.'
-            : 'Nenhuma conversa ainda. Mensagens novas aparecem aqui.'}
+            : selectedList
+              ? 'Nenhuma conversa nesta lista.'
+              : 'Nenhuma conversa ainda. Mensagens novas aparecem aqui.'}
         </li>
       {/each}
     </ul>
@@ -518,6 +663,22 @@
         </svg>
         Etiqueta
       </button>
+      <button
+        onclick={openListMenu}
+        class="flex w-full items-center gap-2 px-3 py-2 text-left text-sm transition hover:bg-hover"
+      >
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          class="h-4 w-4 text-muted"
+        >
+          <path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01" />
+        </svg>
+        Lista
+      </button>
     </div>
   {/if}
 
@@ -587,6 +748,93 @@
           class="rounded-lg bg-brand px-3 py-1.5 text-xs font-medium text-white transition hover:bg-brand-strong disabled:opacity-50"
         >
           Adicionar
+        </button>
+      </div>
+    </div>
+  {/if}
+
+  {#if listMenu && listAssignChat}
+    <!-- lista da conversa (botão direito → Lista) -->
+    <div
+      class="fixed z-50 w-48 rounded-xl border border-line bg-panel py-1 shadow-lg"
+      style="left: {listMenu.x}px; top: {listMenu.y}px"
+      role="menu"
+      onclick={(event) => event.stopPropagation()}
+    >
+      <p class="truncate px-3 pb-1 pt-2 text-xs text-muted">
+        Lista de {listAssignChat.name || listAssignChat.id}
+      </p>
+      {#each lists as list (list.id)}
+        <button
+          onclick={() => assignChat(list.id)}
+          class="flex w-full items-center justify-between px-3 py-1.5 text-left text-sm transition hover:bg-hover {listAssignChat.listId ===
+          list.id ||
+          (list.id === entradaId && listAssignChat.listId === 0)
+            ? 'text-brand'
+            : ''}"
+        >
+          {list.name}
+          {#if listAssignChat.listId === list.id || (list.id === entradaId && listAssignChat.listId === 0)}
+            <span>✓</span>
+          {/if}
+        </button>
+      {/each}
+      {#if lists.length === 0}
+        <p class="px-3 py-2 text-xs text-muted">Nenhuma lista criada ainda.</p>
+      {/if}
+    </div>
+  {/if}
+
+  {#if chipMenu}
+    <!-- ações da lista (botão direito no chip) -->
+    <div
+      class="fixed z-50 w-36 rounded-xl border border-line bg-panel py-1 shadow-lg"
+      style="left: {chipMenu.x}px; top: {chipMenu.y}px"
+      role="menu"
+      onclick={(event) => event.stopPropagation()}
+    >
+      <button
+        onclick={() => openListEditor(null, chipMenu.list)}
+        class="w-full px-3 py-1.5 text-left text-sm transition hover:bg-hover"
+      >
+        Renomear
+      </button>
+      <button
+        onclick={() => removeList(chipMenu.list)}
+        class="w-full px-3 py-1.5 text-left text-sm text-danger transition hover:bg-hover"
+      >
+        Excluir
+      </button>
+    </div>
+  {/if}
+
+  {#if listEditor}
+    <!-- criar/renomear lista -->
+    <div
+      class="fixed z-50 w-56 rounded-xl border border-line bg-panel p-3 shadow-lg"
+      style="left: {listEditor.x}px; top: {listEditor.y}px"
+      role="menu"
+      onclick={(event) => event.stopPropagation()}
+    >
+      <p class="mb-2 text-xs text-muted">
+        {listEditor.mode === 'create' ? 'Nova lista' : 'Renomear lista'}
+      </p>
+      <input
+        bind:value={listEditor.name}
+        maxlength="24"
+        placeholder="Nome da lista"
+        class="w-full rounded-lg border border-line bg-field px-2.5 py-1.5 text-sm outline-none transition focus:border-brand"
+        onkeydown={(event) => {
+          if (event.key === 'Enter') saveList()
+        }}
+      />
+      <div class="mt-3 flex justify-end">
+        <button
+          onclick={saveList}
+          disabled={!listEditor.name.trim()}
+          class="rounded-lg bg-brand px-3 py-1.5 text-xs font-medium text-white transition hover:bg-brand-strong disabled:opacity-50"
+        >
+          {listEditor.mode === 'create' ? 'Criar' : 'Salvar'}
         </button>
       </div>
     </div>

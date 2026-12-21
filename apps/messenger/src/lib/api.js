@@ -41,6 +41,21 @@ export const addLabel = (chat, label, color) => postJSON('/api/label', { chat, l
 
 export const removeLabel = (id) => request(`/api/label?id=${id}`, { method: 'DELETE' })
 
+export const fetchLists = () => request('/api/lists')
+
+export const createList = (name) => postJSON('/api/lists', { name })
+
+export const renameList = (id, name) =>
+  request('/api/lists', {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id, name }),
+  })
+
+export const deleteList = (id) => request(`/api/lists?id=${id}`, { method: 'DELETE' })
+
+export const assignList = (chat, listId) => postJSON('/api/lists/assign', { chat, listId })
+
 export const fetchMessages = (chat, limit = 200) =>
   request(`/api/messages?chat=${encodeURIComponent(chat)}&limit=${limit}`)
 

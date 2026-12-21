@@ -43,6 +43,11 @@ func (a *App) router() http.Handler {
 	mux.HandleFunc("GET /api/whatsapp/qr", a.requireAuth(a.handleWhatsAppQR))
 	mux.HandleFunc("POST /api/whatsapp/logout", a.requireAuth(a.handleWhatsAppLogout))
 	mux.HandleFunc("GET /api/chats", a.requireAuth(a.handleChats))
+	mux.HandleFunc("GET /api/lists", a.requireAuth(a.handleLists))
+	mux.HandleFunc("POST /api/lists", a.requireAuth(a.handleLists))
+	mux.HandleFunc("PATCH /api/lists", a.requireAuth(a.handleLists))
+	mux.HandleFunc("DELETE /api/lists", a.requireAuth(a.handleLists))
+	mux.HandleFunc("POST /api/lists/assign", a.requireAuth(a.handleListAssign))
 	mux.HandleFunc("POST /api/label", a.requireAuth(a.handleLabel))
 	mux.HandleFunc("DELETE /api/label", a.requireAuth(a.handleLabel))
 	mux.HandleFunc("GET /api/avatar", a.requireAuth(a.handleAvatar))
@@ -160,6 +165,104 @@ func (a *App) handleChats(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, chats)
+}
+
+// handleLists gerencia as listas de conversas (GET/POST/PATCH/DELETE).
+func (a *App) handleLists(w http.ResponseWriter, r *http.Request) {
+	switch r.Method {
+	case http.MethodGet:
+		lists, err := a.listChatLists(r.Context())
+		if err != nil {
+			serverError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, lists)
+
+	case http.MethodPost:
+		var request struct {
+			Name string `json:"name"`
+		}
+		if !decodeJSON(w, r, &request) {
+			return
+		}
+		name := strings.TrimSpace(request.Name)
+		if name == "" || len(name) > 24 {
+			http.Error(w, "nome da lista é obrigatório (máx. 24 caracteres)", http.StatusBadRequest)
+			return
+		}
+		list, err := a.createChatList(r.Context(), name)
+		if err != nil {
+			serverError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, list)
+
+	case http.MethodPatch:
+		var request struct {
+			ID   int64  `json:"id"`
+			Name string `json:"name"`
+		}
+		if !decodeJSON(w, r, &request) {
+			return
+		}
+		name := strings.TrimSpace(request.Name)
+		if request.ID <= 0 || name == "" || len(name) > 24 {
+			http.Error(w, "id e nome são obrigatórios (nome até 24 caracteres)", http.StatusBadRequest)
+			return
+		}
+		found, err := a.renameChatList(r.Context(), request.ID, name)
+		if err != nil {
+			serverError(w, err)
+			return
+		}
+		if !found {
+			http.Error(w, "lista não encontrada", http.StatusNotFound)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+
+	case http.MethodDelete:
+		id, err := strconv.ParseInt(r.URL.Query().Get("id"), 10, 64)
+		if err != nil || id <= 0 {
+			http.Error(w, "id inválido", http.StatusBadRequest)
+			return
+		}
+		found, err := a.deleteChatList(r.Context(), id)
+		if err != nil {
+			serverError(w, err)
+			return
+		}
+		if !found {
+			http.Error(w, "lista não encontrada", http.StatusNotFound)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+	}
+}
+
+// handleListAssign põe (ou tira) uma conversa de uma lista.
+func (a *App) handleListAssign(w http.ResponseWriter, r *http.Request) {
+	var request struct {
+		Chat   string `json:"chat"`
+		ListID int64  `json:"listId"`
+	}
+	if !decodeJSON(w, r, &request) {
+		return
+	}
+	if strings.TrimSpace(request.Chat) == "" || request.ListID < 0 {
+		http.Error(w, "chat é obrigatório e listId deve ser >= 0", http.StatusBadRequest)
+		return
+	}
+	found, err := a.assignChatList(r.Context(), request.Chat, request.ListID)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	if !found {
+		http.Error(w, "conversa não encontrada", http.StatusNotFound)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
 // handleLabel cria ou remove etiquetas de uma conversa.
