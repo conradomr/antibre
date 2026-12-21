@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"log"
 	"sort"
 )
 
@@ -208,6 +209,16 @@ func (a *App) assignChatList(ctx context.Context, chatID string, listID int64) (
 	}
 	affected, err := result.RowsAffected()
 	return affected > 0, err
+}
+
+// assignMineOnSend põe a conversa em "Meus" a cada mensagem enviada.
+func (a *App) assignMineOnSend(ctx context.Context, chatID string) {
+	_, err := a.db.ExecContext(ctx, `
+UPDATE chats SET list_id = (SELECT id FROM chat_lists WHERE name = 'Meus' AND fixed LIMIT 1)
+WHERE id = $1`, chatID)
+	if err != nil {
+		log.Printf("mover conversa para Meus: %v", err)
+	}
 }
 
 type UserProfile struct {

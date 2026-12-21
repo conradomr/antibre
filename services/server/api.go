@@ -579,6 +579,7 @@ func (a *App) handleSend(w http.ResponseWriter, r *http.Request) {
 	if err := a.upsertChat(r.Context(), request.Chat, "", request.Text, ts); err != nil {
 		log.Printf("atualizar chat: %v", err)
 	}
+	a.assignMineOnSend(r.Context(), request.Chat)
 	writeJSON(w, http.StatusOK, message)
 }
 
@@ -702,6 +703,7 @@ func (a *App) handleSendMedia(w http.ResponseWriter, r *http.Request) {
 	if err := a.upsertChat(r.Context(), chatID, "", preview, ts); err != nil {
 		log.Printf("atualizar chat: %v", err)
 	}
+	a.assignMineOnSend(r.Context(), chatID)
 	writeJSON(w, http.StatusOK, message)
 }
 
