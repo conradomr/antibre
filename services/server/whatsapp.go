@@ -173,10 +173,31 @@ func mediaFromMessage(message *waE2E.Message) *mediaItem {
 	return nil
 }
 
+// editInfo devolve o id da mensagem editada e o novo texto, quando o evento
+// é uma edição (do bot ou de um usuário).
+func editInfo(event *events.Message) (targetID, text string) {
+	if protocol := event.Message.GetProtocolMessage(); protocol != nil {
+		if edited := protocol.GetEditedMessage(); edited != nil {
+			return protocol.GetKey().GetID(), extractText(edited)
+		}
+		return "", ""
+	}
+	if event.IsEdit {
+		return event.Info.MsgBotInfo.EditTargetID, extractText(event.Message)
+	}
+	return "", ""
+}
+
 // onMessage grava a mensagem recebida (ou enviada por outro aparelho) e
 // atualiza a conversa.
 func (a *App) onMessage(event *events.Message) {
-	if event.Message.GetReactionMessage() != nil || event.Message.GetProtocolMessage() != nil || event.IsEdit {
+	if targetID, newText := editInfo(event); targetID != "" && newText != "" {
+		if err := a.updateMessageText(a.ctx, targetID, newText); err != nil {
+			log.Printf("editar mensagem %s: %v", targetID, err)
+		}
+		return
+	}
+	if event.Message.GetReactionMessage() != nil || event.Message.GetProtocolMessage() != nil {
 		return
 	}
 

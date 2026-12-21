@@ -53,6 +53,12 @@ END`, messageID, status)
 	return err
 }
 
+// updateMessageText aplica o texto de uma edição à mensagem original.
+func (a *App) updateMessageText(ctx context.Context, messageID, text string) error {
+	_, err := a.db.ExecContext(ctx, `UPDATE messages SET text = $2 WHERE id = $1`, messageID, text)
+	return err
+}
+
 type Chat struct {
 	ID       string `json:"id"`
 	Name     string `json:"name"`

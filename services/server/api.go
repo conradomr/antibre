@@ -318,7 +318,8 @@ func parseChatJID(raw string) (types.JID, error) {
 	}
 	switch jid.Server {
 	case types.DefaultUserServer, types.LegacyUserServer, types.GroupServer,
-		types.HiddenUserServer, types.NewsletterServer, types.BroadcastServer:
+		types.HiddenUserServer, types.NewsletterServer, types.BroadcastServer,
+		types.BotServer:
 		return jid, nil
 	default:
 		return jid, fmt.Errorf("servidor de JID não suportado: %s", jid.Server)
