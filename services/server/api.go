@@ -65,6 +65,7 @@ func (a *App) router() http.Handler {
 	mux.HandleFunc("POST /api/send", a.requireAuth(a.handleSend))
 	mux.HandleFunc("POST /api/send-media", a.requireAuth(a.handleSendMedia))
 	mux.HandleFunc("POST /api/react", a.requireAuth(a.handleReact))
+	mux.HandleFunc("POST /api/done", a.requireAuth(a.handleDone))
 
 	// frontend compilado, se existir
 	if _, err := os.Stat(a.cfg.WebDir); err == nil {
@@ -705,6 +706,32 @@ func (a *App) handleSendMedia(w http.ResponseWriter, r *http.Request) {
 	}
 	a.assignMineOnSend(r.Context(), chatID)
 	writeJSON(w, http.StatusOK, message)
+}
+
+// handleDone marca ou desmarca uma conversa como concluída.
+func (a *App) handleDone(w http.ResponseWriter, r *http.Request) {
+	var request struct {
+		Chat string `json:"chat"`
+		Done bool   `json:"done"`
+	}
+	if !decodeJSON(w, r, &request) {
+		return
+	}
+	request.Chat = strings.TrimSpace(request.Chat)
+	if request.Chat == "" {
+		http.Error(w, "chat é obrigatório", http.StatusBadRequest)
+		return
+	}
+	found, err := a.setChatDone(r.Context(), request.Chat, request.Done)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	if !found {
+		http.Error(w, "conversa não encontrada", http.StatusNotFound)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
 // handleReact envia (ou remove, com emoji vazio) uma reação a uma mensagem.

@@ -6,6 +6,7 @@
     sendMessage,
     sendMedia,
     reactTo,
+    setDone,
     addLabel,
     removeLabel,
     fetchLists,
@@ -31,6 +32,7 @@
   let labelMenu = $state(null) // { chatId, x, y, label, color }
   let lists = $state([])
   let selectedList = $state(0) // id da lista selecionada (0 até carregar)
+  let showDone = $state(false) // visão de concluídos
   let listMenu = $state(null) // { chatId, x, y }
   let chipMenu = $state(null) // { list, x, y }
   let listEditor = $state(null) // { mode, id, name, x, y }
@@ -49,15 +51,19 @@
 
   const entradaId = $derived(lists.find((list) => list.fixed && list.name === 'Entrada')?.id ?? 0)
 
-  // conversas visíveis numa lista; Entrada é o inbox (sem lista + entrada)
+  // conversas visíveis numa lista; Entrada é o inbox (sem lista + entrada);
+  // concluídas saem das listas normais.
   function chatsInList(id) {
-    if (!id) return chats
-    if (id === entradaId) return chats.filter((chat) => !chat.listId || chat.listId === id)
-    return chats.filter((chat) => chat.listId === id)
+    let result = chats
+    if (id) {
+      if (id === entradaId) result = chats.filter((chat) => !chat.listId || chat.listId === id)
+      else result = chats.filter((chat) => chat.listId === id)
+    }
+    return result.filter((chat) => !chat.done)
   }
 
   const filteredChats = $derived.by(() => {
-    let result = chatsInList(selectedList)
+    let result = showDone ? chats.filter((chat) => chat.done) : chatsInList(selectedList)
     const term = search.trim().toLowerCase()
     if (term) {
       result = result.filter(
@@ -287,6 +293,18 @@
     return chatsInList(id).length
   }
 
+  async function toggleDone() {
+    if (!chatMenu || !menuChat) return
+    const { id, done } = menuChat
+    try {
+      await setDone(id, !done)
+      chats = chats.map((chat) => (chat.id === id ? { ...chat, done: !done } : chat))
+      chatMenu = null
+    } catch (err) {
+      error = err.message
+    }
+  }
+
   function openListMenu() {
     if (!chatMenu) return
     const position = menuPosition({ clientX: chatMenu.x, clientY: chatMenu.y }, 200, 220)
@@ -478,10 +496,29 @@
       </label>
     </div>
 
+    <div class="flex items-center justify-end gap-1.5 border-b border-line px-3 py-1.5">
+      <button
+        onclick={() => (showDone = !showDone)}
+        aria-label="Concluídos"
+        title="Concluídos"
+        class="flex h-7 w-7 items-center justify-center rounded-full transition {showDone
+          ? 'bg-brand text-white'
+          : 'border border-line text-ink/70 hover:bg-hover'}"
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-4 w-4">
+          <circle cx="12" cy="12" r="9" />
+          <path d="m8.5 12.5 2.5 2.5 4.5-5" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+      </button>
+    </div>
+
     <div class="flex flex-wrap items-center gap-1.5 border-b border-line px-3 py-2">
       {#each lists as list (list.id)}
         <button
-          onclick={() => (selectedList = list.id)}
+          onclick={() => {
+            selectedList = list.id
+            showDone = false
+          }}
           oncontextmenu={(event) => openChipMenu(event, list)}
           class="rounded-full px-2.5 py-1 text-xs transition {selectedList === list.id
             ? 'bg-brand text-white'
@@ -899,6 +936,22 @@
           <path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01" />
         </svg>
         Lista
+      </button>
+      <button
+        onclick={toggleDone}
+        class="flex w-full items-center gap-2 px-3 py-2 text-left text-sm transition hover:bg-hover"
+      >
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          class="h-4 w-4 text-muted"
+        >
+          <circle cx="12" cy="12" r="9" />
+          <path d="m8.5 12.5 2.5 2.5 4.5-5" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+        {menuChat?.done ? 'Reabrir' : 'Concluir'}
       </button>
     </div>
   {/if}

@@ -271,6 +271,12 @@ func (a *App) onMessage(event *events.Message) {
 	if err := a.upsertChat(a.ctx, chatID, a.chatName(a.ctx, event), preview, message.TS); err != nil {
 		log.Printf("gravar chat: %v", err)
 	}
+	// enviada -> Meus; recebida -> reabre o concluído para a Entrada
+	if event.Info.IsFromMe {
+		a.assignMineOnSend(a.ctx, chatID)
+	} else {
+		a.reopenChatOnIncoming(a.ctx, chatID)
+	}
 	go a.ensureAvatar(chatID)
 	if media != nil {
 		go a.storeMedia(message.ID, media)
