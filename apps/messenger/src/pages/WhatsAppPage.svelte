@@ -1,9 +1,11 @@
 <script>
   import { onDestroy, onMount } from 'svelte'
+  import Avatar from '../components/Avatar.svelte'
   import ChatApp from '../components/ChatApp.svelte'
+  import ProfileEditor from '../components/ProfileEditor.svelte'
   import QrCode from '../components/QrCode.svelte'
   import ThemeToggle from '../components/ThemeToggle.svelte'
-  import { fetchStatus, logout, whatsappLogout } from '../lib/api.js'
+  import { fetchProfile, fetchStatus, logout, whatsappLogout } from '../lib/api.js'
   import { subscribeQR } from '../lib/sse.js'
 
   let { user = '', onLoggedOut } = $props()
@@ -11,6 +13,9 @@
   let connected = $state(false)
   let qr = $state('')
   let error = $state('')
+  let profileOpen = $state(false)
+  let editingProfile = $state(false)
+  let profile = $state({ name: user, nickname: '', hasAvatar: false })
   let unsubscribe = null
 
   onMount(async () => {
@@ -19,6 +24,11 @@
       connected = Boolean(status.connected)
     } catch (err) {
       error = err.message
+    }
+    try {
+      profile = await fetchProfile()
+    } catch {
+      // sem perfil: cai no nome de usuário
     }
     unsubscribe = subscribeQR(handleEvent)
   })
@@ -79,23 +89,89 @@
         <span class="font-display text-xl tracking-wide">Messenger</span>
       </div>
       <div class="flex items-center gap-2">
-        <span class="hidden items-center gap-1.5 text-xs text-muted sm:flex">
-          <span class="h-1.5 w-1.5 rounded-full bg-emerald-600"></span>
-          WhatsApp conectado · {user}
-        </span>
         <ThemeToggle />
-        <button
-          onclick={disconnect}
-          class="rounded-lg border border-line px-3 py-1.5 text-xs text-ink/80 transition hover:bg-hover"
-        >
-          Desconectar
-        </button>
-        <button
-          onclick={signOut}
-          class="rounded-lg border border-line px-3 py-1.5 text-xs text-ink/80 transition hover:bg-hover"
-        >
-          Sair
-        </button>
+
+        <div class="relative">
+          <button
+            onclick={(event) => {
+              event.stopPropagation()
+              profileOpen = !profileOpen
+            }}
+            aria-label="Perfil de {user}"
+            aria-expanded={profileOpen}
+            class="relative flex h-8 w-8 items-center justify-center rounded-full border border-line text-ink/80 transition hover:bg-hover"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-4 w-4">
+              <circle cx="12" cy="8" r="4" />
+              <path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5" stroke-linecap="round" />
+            </svg>
+            {#if connected}
+              <span
+                role="img"
+                aria-label="WhatsApp conectado"
+                class="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-panel bg-emerald-600"
+              ></span>
+            {/if}
+          </button>
+
+          {#if profileOpen}
+            <div
+              class="absolute right-0 top-full z-50 mt-2 w-64 rounded-xl border border-line bg-panel p-3 shadow-lg"
+              role="menu"
+              onclick={(event) => event.stopPropagation()}
+            >
+              <div class="mb-3 border-b border-line pb-3">
+                <div class="flex items-center gap-2.5">
+                  {#if profile.hasAvatar}
+                    <img src="/api/profile/avatar" alt="" class="h-10 w-10 rounded-full object-cover" />
+                  {:else}
+                    <Avatar name={profile.name || user} />
+                  {/if}
+                  <div class="min-w-0">
+                    <p class="truncate text-sm font-medium">{profile.name || user}</p>
+                    {#if profile.nickname}
+                      <p class="truncate text-[11px] text-muted">{profile.nickname}</p>
+                    {/if}
+                  </div>
+                </div>
+                <button
+                  onclick={() => {
+                    editingProfile = true
+                    profileOpen = false
+                  }}
+                  class="mt-2.5 flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs text-ink/80 transition hover:bg-hover"
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    class="h-3.5 w-3.5 text-muted"
+                  >
+                    <path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z" />
+                  </svg>
+                  Editar meus dados
+                </button>
+              </div>
+
+              <button
+                onclick={disconnect}
+                class="w-full rounded-lg border border-line px-3 py-1.5 text-xs text-ink/80 transition hover:bg-hover"
+              >
+                Desconectar WhatsApp
+              </button>
+
+              <button
+                onclick={signOut}
+                class="mt-2 w-full rounded-lg border border-line px-3 py-1.5 text-xs text-danger transition hover:bg-hover"
+              >
+                Sair
+              </button>
+            </div>
+          {/if}
+        </div>
       </div>
     </header>
     <ChatApp />
@@ -136,3 +212,21 @@
     </section>
   </div>
 {/if}
+
+{#if editingProfile}
+  <ProfileEditor
+    profile={profile}
+    onClose={() => (editingProfile = false)}
+    onSaved={(updated) => {
+      profile = updated
+      editingProfile = false
+    }}
+  />
+{/if}
+
+<svelte:window
+  onclick={() => (profileOpen = false)}
+  onkeydown={(event) => {
+    if (event.key === 'Escape') profileOpen = false
+  }}
+/>

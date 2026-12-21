@@ -201,6 +201,44 @@ func (a *App) assignChatList(ctx context.Context, chatID string, listID int64) (
 	return affected > 0, err
 }
 
+type UserProfile struct {
+	Name      string `json:"name"`
+	Nickname  string `json:"nickname"`
+	HasAvatar bool   `json:"hasAvatar"`
+}
+
+func (a *App) getUserProfile(ctx context.Context, username string) (UserProfile, error) {
+	var profile UserProfile
+	err := a.db.QueryRowContext(ctx, `
+SELECT COALESCE(NULLIF(display_name, ''), username), nickname, avatar_data IS NOT NULL
+FROM users WHERE username = $1`, username).
+		Scan(&profile.Name, &profile.Nickname, &profile.HasAvatar)
+	return profile, err
+}
+
+func (a *App) updateUserProfile(ctx context.Context, username, name, nickname string) error {
+	_, err := a.db.ExecContext(ctx,
+		`UPDATE users SET display_name = $2, nickname = $3 WHERE username = $1`,
+		username, name, nickname)
+	return err
+}
+
+func (a *App) setUserAvatar(ctx context.Context, username, mime string, data []byte) error {
+	_, err := a.db.ExecContext(ctx,
+		`UPDATE users SET avatar_mime = $2, avatar_data = $3 WHERE username = $1`,
+		username, mime, data)
+	return err
+}
+
+func (a *App) getUserAvatar(ctx context.Context, username string) (string, []byte, error) {
+	var mime string
+	var data []byte
+	err := a.db.QueryRowContext(ctx,
+		`SELECT avatar_mime, avatar_data FROM users WHERE username = $1 AND avatar_data IS NOT NULL`,
+		username).Scan(&mime, &data)
+	return mime, data, err
+}
+
 // setChatAvatar guarda a foto de perfil baixada e marca a tentativa.
 func (a *App) setChatAvatar(ctx context.Context, chatID, mime string, data []byte) error {
 	_, err := a.db.ExecContext(ctx, `

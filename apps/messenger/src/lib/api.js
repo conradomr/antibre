@@ -56,6 +56,10 @@ export const deleteList = (id) => request(`/api/lists?id=${id}`, { method: 'DELE
 
 export const assignList = (chat, listId) => postJSON('/api/lists/assign', { chat, listId })
 
+export const fetchProfile = () => request('/api/profile')
+
+export const saveProfile = (data) => postJSON('/api/profile', data)
+
 export const fetchMessages = (chat, limit = 200) =>
   request(`/api/messages?chat=${encodeURIComponent(chat)}&limit=${limit}`)
 

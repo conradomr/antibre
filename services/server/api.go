@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"database/sql"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -23,6 +24,8 @@ const (
 	defaultMsgLimit = 200
 	maxMessageLimit = 500
 	maxSendBody     = 64 << 10
+	maxProfileBody  = 2 << 20 // 2 MB (foto do perfil em base64)
+	maxProfilePhoto = 1 << 20 // 1 MB depois de decodificada
 )
 
 func (a *App) router() http.Handler {
@@ -40,6 +43,9 @@ func (a *App) router() http.Handler {
 	mux.HandleFunc("POST /api/users", a.requireAuth(a.handleUsersCreate))
 	mux.HandleFunc("DELETE /api/users", a.requireAuth(a.handleUsersDelete))
 	mux.HandleFunc("GET /api/status", a.requireAuth(a.handleStatus))
+	mux.HandleFunc("GET /api/profile", a.requireAuth(a.handleProfile))
+	mux.HandleFunc("POST /api/profile", a.requireAuth(a.handleProfile))
+	mux.HandleFunc("GET /api/profile/avatar", a.requireAuth(a.handleProfileAvatar))
 	mux.HandleFunc("GET /api/whatsapp/qr", a.requireAuth(a.handleWhatsAppQR))
 	mux.HandleFunc("POST /api/whatsapp/logout", a.requireAuth(a.handleWhatsAppLogout))
 	mux.HandleFunc("GET /api/chats", a.requireAuth(a.handleChats))
@@ -346,6 +352,117 @@ func (a *App) handleAvatar(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(data)
 }
 
+// handleProfile lê ou atualiza os dados do usuário logado.
+func (a *App) handleProfile(w http.ResponseWriter, r *http.Request) {
+	user, _ := a.sessionUser(r)
+
+	if r.Method == http.MethodGet {
+		profile, err := a.getUserProfile(r.Context(), user)
+		if err != nil {
+			serverError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, profile)
+		return
+	}
+
+	var request struct {
+		Name        string `json:"name"`
+		Nickname    string `json:"nickname"`
+		Photo       string `json:"photo"` // data URL opcional
+		RemovePhoto bool   `json:"removePhoto"`
+	}
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxProfileBody))
+	if err := decoder.Decode(&request); err != nil {
+		http.Error(w, "JSON inválido ou grande demais", http.StatusBadRequest)
+		return
+	}
+	request.Name = strings.TrimSpace(request.Name)
+	request.Nickname = strings.TrimSpace(request.Nickname)
+	if request.Name == "" || len(request.Name) > 40 {
+		http.Error(w, "nome é obrigatório (máx. 40 caracteres)", http.StatusBadRequest)
+		return
+	}
+	if len(request.Nickname) > 32 {
+		http.Error(w, "apelido longo demais (máx. 32 caracteres)", http.StatusBadRequest)
+		return
+	}
+
+	if request.Photo != "" {
+		mime, data, err := decodeDataURL(request.Photo)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		if err := a.setUserAvatar(r.Context(), user, mime, data); err != nil {
+			serverError(w, err)
+			return
+		}
+	} else if request.RemovePhoto {
+		if err := a.setUserAvatar(r.Context(), user, "", nil); err != nil {
+			serverError(w, err)
+			return
+		}
+	}
+
+	if err := a.updateUserProfile(r.Context(), user, request.Name, request.Nickname); err != nil {
+		serverError(w, err)
+		return
+	}
+	profile, err := a.getUserProfile(r.Context(), user)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, profile)
+}
+
+// decodeDataURL aceita "data:image/...;base64,..." até o limite da foto.
+func decodeDataURL(raw string) (string, []byte, error) {
+	if !strings.HasPrefix(raw, "data:") {
+		return "", nil, fmt.Errorf("foto inválida")
+	}
+	comma := strings.Index(raw, ",")
+	if comma < 0 {
+		return "", nil, fmt.Errorf("foto inválida")
+	}
+	header := raw[len("data:"):comma]
+	if !strings.HasSuffix(header, ";base64") {
+		return "", nil, fmt.Errorf("foto precisa ser base64")
+	}
+	mime := strings.TrimSuffix(header, ";base64")
+	if !strings.HasPrefix(mime, "image/") {
+		return "", nil, fmt.Errorf("foto precisa ser uma imagem")
+	}
+	data, err := base64.StdEncoding.DecodeString(raw[comma+1:])
+	if err != nil {
+		return "", nil, fmt.Errorf("foto inválida")
+	}
+	if len(data) == 0 || len(data) > maxProfilePhoto {
+		return "", nil, fmt.Errorf("foto deve ter até 1 MB")
+	}
+	return mime, data, nil
+}
+
+// handleProfileAvatar entrega a foto do usuário logado.
+func (a *App) handleProfileAvatar(w http.ResponseWriter, r *http.Request) {
+	user, _ := a.sessionUser(r)
+	mime, data, err := a.getUserAvatar(r.Context(), user)
+	if errors.Is(err, sql.ErrNoRows) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	if mime == "" {
+		mime = "image/jpeg"
+	}
+	w.Header().Set("Content-Type", mime)
+	_, _ = w.Write(data)
+}
+
 // handleMedia entrega a mídia (imagem) guardada de uma mensagem.
 func (a *App) handleMedia(w http.ResponseWriter, r *http.Request) {
 	id := r.URL.Query().Get("id")
@@ -420,6 +537,11 @@ func (a *App) handleSend(w http.ResponseWriter, r *http.Request) {
 	}
 
 	text := request.Text
+	if user, ok := a.sessionUser(r); ok {
+		if profile, err := a.getUserProfile(r.Context(), user); err == nil {
+			text = signText(profile.Nickname, text)
+		}
+	}
 	outgoing := &waE2E.Message{Conversation: &text}
 	response, err := a.client.SendMessage(r.Context(), jid, outgoing)
 	if err != nil {
@@ -443,7 +565,7 @@ func (a *App) handleSend(w http.ResponseWriter, r *http.Request) {
 		SenderName: "Você",
 		FromMe:     true,
 		TS:         ts,
-		Text:       request.Text,
+		Text:       text,
 		Status:     "sent",
 	}
 	if err := a.insertMessage(r.Context(), message); err != nil {
@@ -468,6 +590,14 @@ func (a *App) handleWhatsAppLogout(w http.ResponseWriter, r *http.Request) {
 	}
 	go a.loginLoop()
 	writeJSON(w, http.StatusOK, map[string]any{"connected": false})
+}
+
+// signText assina a mensagem com o apelido em negrito, quando houver.
+func signText(nickname, text string) string {
+	if nickname == "" {
+		return text
+	}
+	return "*" + nickname + ":*\n" + text
 }
 
 // parseChatJID recusa JIDs sem servidor ou de servidores desconhecidos.
