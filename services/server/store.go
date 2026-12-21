@@ -24,6 +24,7 @@ type Message struct {
 	FromMe     bool   `json:"fromMe"`
 	TS         int64  `json:"ts"`
 	Text       string `json:"text"`
+	Status     string `json:"status,omitempty"`
 	HasMedia   bool   `json:"hasMedia"`
 	Mime       string `json:"mime,omitempty"`
 	MediaKind  string `json:"mediaKind,omitempty"`
@@ -31,10 +32,24 @@ type Message struct {
 
 func (a *App) insertMessage(ctx context.Context, message Message) error {
 	_, err := a.db.ExecContext(ctx, `
-INSERT INTO messages (id, chat, sender, sender_name, from_me, ts, text)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO messages (id, chat, sender, sender_name, from_me, ts, text, status)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 ON CONFLICT (id) DO NOTHING`,
-		message.ID, message.Chat, message.Sender, message.SenderName, message.FromMe, message.TS, message.Text)
+		message.ID, message.Chat, message.Sender, message.SenderName, message.FromMe, message.TS,
+		message.Text, message.Status)
+	return err
+}
+
+// updateMessageStatus só melhora o status (sent < delivered < read).
+func (a *App) updateMessageStatus(ctx context.Context, messageID, status string) error {
+	_, err := a.db.ExecContext(ctx, `
+UPDATE messages SET status = $2
+WHERE id = $1 AND CASE $2
+    WHEN 'read' THEN status <> 'read'
+    WHEN 'delivered' THEN status NOT IN ('delivered', 'read')
+    WHEN 'sent' THEN status = ''
+    ELSE false
+END`, messageID, status)
 	return err
 }
 
@@ -123,7 +138,7 @@ ORDER BY last_ts DESC LIMIT $1`, limit)
 
 func (a *App) listMessages(ctx context.Context, chatID string, limit int) ([]Message, error) {
 	rows, err := a.db.QueryContext(ctx, `
-SELECT m.id, m.chat, m.sender, m.sender_name, m.from_me, m.ts, m.text,
+SELECT m.id, m.chat, m.sender, m.sender_name, m.from_me, m.ts, m.text, m.status,
        COALESCE(md.mime, ''), COALESCE(md.kind, '')
 FROM messages m LEFT JOIN media md ON md.id = m.id
 WHERE m.chat = $1 ORDER BY m.ts ASC, m.seq ASC LIMIT $2`, chatID, limit)
@@ -136,7 +151,8 @@ WHERE m.chat = $1 ORDER BY m.ts ASC, m.seq ASC LIMIT $2`, chatID, limit)
 	for rows.Next() {
 		var message Message
 		if err := rows.Scan(&message.ID, &message.Chat, &message.Sender, &message.SenderName,
-			&message.FromMe, &message.TS, &message.Text, &message.Mime, &message.MediaKind); err != nil {
+			&message.FromMe, &message.TS, &message.Text, &message.Status,
+			&message.Mime, &message.MediaKind); err != nil {
 			return nil, err
 		}
 		message.HasMedia = message.Mime != ""

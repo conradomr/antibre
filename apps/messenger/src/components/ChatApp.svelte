@@ -159,6 +159,31 @@
 </script>
 
 <div class="flex min-h-0 flex-1 overflow-hidden bg-surface">
+  {#snippet statusTicks(message)}
+    {#if message.fromMe}
+      <svg
+        viewBox="0 0 16 11"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.5"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        class="ml-1 inline-block h-2.5 w-3.5 align-[-1px] {message.status === 'read'
+          ? 'text-sky-300'
+          : ''}"
+        aria-label={message.status === 'read'
+          ? 'Lida'
+          : message.status === 'delivered'
+            ? 'Entregue'
+            : 'Enviada'}
+      >
+        <path d="M1 5.5 4.5 9 10 2" />
+        {#if message.status === 'delivered' || message.status === 'read'}
+          <path d="M6 5.5 9.5 9 15 2" />
+        {/if}
+      </svg>
+    {/if}
+  {/snippet}
   <aside class="flex w-80 shrink-0 flex-col border-r border-line bg-panel md:w-96">
     <div class="border-b border-line p-3">
       <label
@@ -245,7 +270,7 @@
                   loading="lazy"
                   class="h-36 w-36 object-contain"
                 />
-                <p class="text-[10px] text-muted">{formatTime(message.ts)}</p>
+                <p class="text-[10px] text-muted">{formatTime(message.ts)}{@render statusTicks(message)}</p>
               </div>
             {:else}
               <div
@@ -331,7 +356,7 @@
                     ? 'text-white/60'
                     : 'text-muted'}"
                 >
-                  {formatTime(message.ts)}
+                  {formatTime(message.ts)}{@render statusTicks(message)}
                 </p>
               </div>
             {/if}

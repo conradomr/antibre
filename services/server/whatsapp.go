@@ -129,6 +129,8 @@ func (a *App) handleEvent(event any) {
 		go a.loginLoop()
 	case *events.Message:
 		a.onMessage(value)
+	case *events.Receipt:
+		a.onReceipt(value)
 	}
 }
 
@@ -195,6 +197,10 @@ func (a *App) onMessage(event *events.Message) {
 	}
 
 	chatID := event.Info.Chat.String()
+	status := ""
+	if event.Info.IsFromMe {
+		status = "sent"
+	}
 	message := Message{
 		ID:         event.Info.ID,
 		Chat:       chatID,
@@ -203,6 +209,7 @@ func (a *App) onMessage(event *events.Message) {
 		FromMe:     event.Info.IsFromMe,
 		TS:         event.Info.Timestamp.Unix(),
 		Text:       text,
+		Status:     status,
 	}
 	if err := a.insertMessage(a.ctx, message); err != nil {
 		log.Printf("gravar mensagem: %v", err)
@@ -229,6 +236,29 @@ func (a *App) onMessage(event *events.Message) {
 	go a.ensureAvatar(chatID)
 	if media != nil {
 		go a.storeMedia(message.ID, media)
+	}
+}
+
+// onReceipt atualiza o status das mensagens enviadas (enviada/entregue/lida).
+func (a *App) onReceipt(receipt *events.Receipt) {
+	if receipt.IsFromMe {
+		return
+	}
+	status := ""
+	switch receipt.Type {
+	case types.ReceiptTypeDelivered:
+		status = "delivered"
+	case types.ReceiptTypeRead, types.ReceiptTypePlayed:
+		status = "read"
+	case types.ReceiptTypeSender:
+		status = "sent"
+	default:
+		return
+	}
+	for _, id := range receipt.MessageIDs {
+		if err := a.updateMessageStatus(a.ctx, string(id), status); err != nil {
+			log.Printf("atualizar status de %s: %v", id, err)
+		}
 	}
 }
 

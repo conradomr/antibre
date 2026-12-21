@@ -281,6 +281,7 @@ func (a *App) handleSend(w http.ResponseWriter, r *http.Request) {
 		FromMe:     true,
 		TS:         ts,
 		Text:       request.Text,
+		Status:     "sent",
 	}
 	if err := a.insertMessage(r.Context(), message); err != nil {
 		log.Printf("gravar mensagem enviada: %v", err)
