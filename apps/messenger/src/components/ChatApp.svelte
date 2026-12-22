@@ -617,7 +617,7 @@
         </div>
       </header>
 
-      <div bind:this={scrollEl} class="min-h-0 flex-1 overflow-y-auto px-10 py-4">
+      <div bind:this={scrollEl} class="min-h-0 flex-1 overflow-y-auto px-20 py-4">
         <div class="flex flex-col gap-0.5">
           {#each messages as message, i (message.id)}
             {@const prev = messages[i - 1]}
