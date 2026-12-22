@@ -561,7 +561,7 @@
           <button
             onclick={() => selectChat(chat.id)}
             oncontextmenu={(event) => openChatMenu(event, chat)}
-            class="flex w-full items-center gap-3 px-3 py-2.5 text-left transition {chat.id ===
+            class="flex w-full items-center gap-3 px-6 py-2.5 text-left transition {chat.id ===
             active
               ? 'bg-brand-soft'
               : 'hover:bg-hover'}"
