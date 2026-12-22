@@ -3,6 +3,7 @@ export const WALLPAPERS = [
   { id: 'mountain', label: 'Montanha', url: '/wallpapers/mountain.jpg' },
   { id: 'water', label: 'Água', url: '/wallpapers/water.jpg' },
   { id: 'forest', label: 'Mato', url: '/wallpapers/forest.jpg' },
+  { id: 'dunes', label: 'Dunas', url: '/wallpapers/dunes.jpg' },
 ]
 
 export const WALLPAPER_ORDER = ['none', ...WALLPAPERS.map((item) => item.id)]

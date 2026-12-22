@@ -20,4 +20,5 @@ dependencies, build, deploy and release cycle.
 
 - Code: [MIT](LICENSE)
 - Banner photo: Elijah Pilchard · Unsplash License
+- Chat wallpapers: Kalen Emsley, Matt Hardy, Kendal (@hikendal), Zé Paulo · Unsplash License
 
