@@ -81,99 +81,95 @@
 </script>
 
 {#if connected}
-  <div class="flex h-dvh flex-col">
-    <header
-      class="flex items-center justify-between gap-3 border-b border-line bg-panel px-4 py-2.5 md:px-6"
+  <div class="flex h-dvh">
+    <!-- barra vertical: conta e ícones, à esquerda de tudo -->
+    <nav
+      class="flex w-14 shrink-0 flex-col items-center gap-2 border-r border-line bg-panel py-3"
+      aria-label="Conta e preferências"
     >
-      <div class="flex items-center gap-2.5">
-        <span class="font-display text-xl tracking-wide">Messenger</span>
-      </div>
-      <div class="flex items-center gap-2">
-        <ThemeToggle />
+      <div class="relative">
+        <button
+          onclick={(event) => {
+            event.stopPropagation()
+            profileOpen = !profileOpen
+          }}
+          aria-label="Perfil de {user}"
+          aria-expanded={profileOpen}
+          class="relative flex h-9 w-9 items-center justify-center rounded-full border border-line text-ink/80 transition hover:bg-hover"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-4 w-4">
+            <circle cx="12" cy="8" r="4" />
+            <path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5" stroke-linecap="round" />
+          </svg>
+          <span
+            role="img"
+            aria-label="WhatsApp conectado"
+            class="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-panel bg-emerald-600"
+          ></span>
+        </button>
 
-        <div class="relative">
-          <button
-            onclick={(event) => {
-              event.stopPropagation()
-              profileOpen = !profileOpen
-            }}
-            aria-label="Perfil de {user}"
-            aria-expanded={profileOpen}
-            class="relative flex h-8 w-8 items-center justify-center rounded-full border border-line text-ink/80 transition hover:bg-hover"
+        {#if profileOpen}
+          <div
+            class="absolute left-full top-0 z-50 ml-2 w-64 rounded-xl border border-line bg-panel p-3 shadow-lg"
+            role="menu"
+            onclick={(event) => event.stopPropagation()}
           >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-4 w-4">
-              <circle cx="12" cy="8" r="4" />
-              <path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5" stroke-linecap="round" />
-            </svg>
-            {#if connected}
-              <span
-                role="img"
-                aria-label="WhatsApp conectado"
-                class="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-panel bg-emerald-600"
-              ></span>
-            {/if}
-          </button>
-
-          {#if profileOpen}
-            <div
-              class="absolute right-0 top-full z-50 mt-2 w-64 rounded-xl border border-line bg-panel p-3 shadow-lg"
-              role="menu"
-              onclick={(event) => event.stopPropagation()}
-            >
-              <div class="mb-3 border-b border-line pb-3">
-                <div class="flex items-center gap-2.5">
-                  {#if profile.hasAvatar}
-                    <img src="/api/profile/avatar" alt="" class="h-10 w-10 rounded-full object-cover" />
-                  {:else}
-                    <Avatar name={profile.name || user} />
+            <div class="mb-3 border-b border-line pb-3">
+              <div class="flex items-center gap-2.5">
+                {#if profile.hasAvatar}
+                  <img src="/api/profile/avatar" alt="" class="h-10 w-10 rounded-full object-cover" />
+                {:else}
+                  <Avatar name={profile.name || user} />
+                {/if}
+                <div class="min-w-0">
+                  <p class="truncate text-sm font-medium">{profile.name || user}</p>
+                  {#if profile.nickname}
+                    <p class="truncate text-[11px] text-muted">{profile.nickname}</p>
                   {/if}
-                  <div class="min-w-0">
-                    <p class="truncate text-sm font-medium">{profile.name || user}</p>
-                    {#if profile.nickname}
-                      <p class="truncate text-[11px] text-muted">{profile.nickname}</p>
-                    {/if}
-                  </div>
                 </div>
-                <button
-                  onclick={() => {
-                    editingProfile = true
-                    profileOpen = false
-                  }}
-                  class="mt-2.5 flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs text-ink/80 transition hover:bg-hover"
-                >
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    class="h-3.5 w-3.5 text-muted"
-                  >
-                    <path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z" />
-                  </svg>
-                  Editar meus dados
-                </button>
               </div>
-
               <button
-                onclick={disconnect}
-                class="w-full rounded-lg border border-line px-3 py-1.5 text-xs text-ink/80 transition hover:bg-hover"
+                onclick={() => {
+                  editingProfile = true
+                  profileOpen = false
+                }}
+                class="mt-2.5 flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs text-ink/80 transition hover:bg-hover"
               >
-                Desconectar WhatsApp
-              </button>
-
-              <button
-                onclick={signOut}
-                class="mt-2 w-full rounded-lg border border-line px-3 py-1.5 text-xs text-danger transition hover:bg-hover"
-              >
-                Sair
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  class="h-3.5 w-3.5 text-muted"
+                >
+                  <path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z" />
+                </svg>
+                Editar meus dados
               </button>
             </div>
-          {/if}
-        </div>
+
+            <button
+              onclick={disconnect}
+              class="w-full rounded-lg border border-line px-3 py-1.5 text-xs text-ink/80 transition hover:bg-hover"
+            >
+              Desconectar WhatsApp
+            </button>
+
+            <button
+              onclick={signOut}
+              class="mt-2 w-full rounded-lg border border-line px-3 py-1.5 text-xs text-danger transition hover:bg-hover"
+            >
+              Sair
+            </button>
+          </div>
+        {/if}
       </div>
-    </header>
+
+      <ThemeToggle />
+    </nav>
+
     <ChatApp />
   </div>
 {:else}

@@ -24,6 +24,7 @@
   let error = $state('')
   let search = $state('')
   let scrollEl = $state(null)
+  let sideWidth = $state(640)
   let fileInput = $state(null)
   let attachment = $state(null) // { file, name, preview }
   let reacting = $state(null) // id da mensagem com a paleta aberta
@@ -76,6 +77,8 @@
   })
 
   onMount(() => {
+    const saved = Number(localStorage.getItem('antibre-side-width'))
+    if (saved >= 280) sideWidth = saved
     loadChats()
     loadLists()
     chatsTimer = setInterval(loadChats, 5000)
@@ -170,6 +173,26 @@
   function clearAttachment() {
     if (attachment?.preview) URL.revokeObjectURL(attachment.preview)
     attachment = null
+  }
+
+  // arrasta a divisória para redimensionar a lista de conversas
+  function startResize(event) {
+    event.preventDefault()
+    const startX = event.clientX
+    const startWidth = sideWidth
+    const onMove = (moveEvent) => {
+      const max = window.innerWidth * 0.65
+      sideWidth = Math.min(Math.max(startWidth + moveEvent.clientX - startX, 280), max)
+    }
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      try {
+        localStorage.setItem('antibre-side-width', String(Math.round(sideWidth)))
+      } catch {}
+    }
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
   }
 
   const REACT_EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '🙏']
@@ -479,7 +502,10 @@
       </svg>
     {/if}
   {/snippet}
-  <aside class="flex w-80 shrink-0 flex-col border-r border-line bg-panel md:w-96">
+  <aside
+    class="flex shrink-0 flex-col bg-panel"
+    style="width: {sideWidth}px"
+  >
     <div class="border-b border-line p-3">
       <label
         class="flex items-center gap-2 rounded-lg border border-line bg-field px-3 py-2 transition focus-within:border-brand"
@@ -574,6 +600,14 @@
     </ul>
   </aside>
 
+  <div
+    class="w-1 cursor-col-resize bg-transparent transition hover:bg-brand/40 active:bg-brand/60"
+    onpointerdown={startResize}
+    role="separator"
+    aria-orientation="vertical"
+    aria-label="Redimensionar lista de conversas"
+  ></div>
+
   <section class="flex min-h-0 min-w-0 flex-1 flex-col">
     {#if activeChat}
       <header class="flex items-center gap-3 border-b border-line bg-panel px-4 py-2.5">
@@ -583,7 +617,7 @@
         </div>
       </header>
 
-      <div bind:this={scrollEl} class="min-h-0 flex-1 overflow-y-auto px-4 py-4">
+      <div bind:this={scrollEl} class="min-h-0 flex-1 overflow-y-auto px-10 py-4">
         <div class="flex flex-col gap-0.5">
           {#each messages as message, i (message.id)}
             {@const prev = messages[i - 1]}
