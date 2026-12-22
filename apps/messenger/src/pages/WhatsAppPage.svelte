@@ -96,7 +96,7 @@
   <div class="flex h-dvh">
     <!-- barra vertical: conta e ícones, à esquerda de tudo -->
     <nav
-      class="flex w-14 shrink-0 flex-col items-center gap-2 border-r border-line bg-panel py-3"
+      class="flex w-14 shrink-0 flex-col items-center gap-2 border-r border-line bg-surface py-3"
       aria-label="Conta e preferências"
     >
       <div class="relative">
