@@ -167,7 +167,7 @@
         {/if}
       </div>
 
-      <ThemeToggle />
+      <ThemeToggle class="mt-auto" />
     </nav>
 
     <ChatApp />

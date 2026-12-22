@@ -230,7 +230,7 @@
 
   // --- menu de contexto (botão direito na conversa) ---
 
-  const DEFAULT_LABEL_COLOR = '#475b96'
+  const DEFAULT_LABEL_COLOR = '#245e3c'
 
   // posição do menu limitada à janela
   function menuPosition(event, width, height) {
@@ -522,12 +522,29 @@
       </label>
     </div>
 
-    <div class="flex items-center justify-end gap-1.5 border-b border-line px-3 py-1.5">
+    <div class="flex items-center gap-1.5 border-b border-line px-3 py-2">
+      <div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+        {#each lists as list (list.id)}
+          <button
+            onclick={() => {
+              selectedList = list.id
+              showDone = false
+            }}
+            oncontextmenu={(event) => openChipMenu(event, list)}
+            class="rounded-full px-2.5 py-1 text-xs transition {selectedList === list.id
+              ? 'bg-brand text-white'
+              : 'border border-line text-ink/80 hover:bg-hover'}"
+          >
+            {list.name}
+            <span class="ml-1 opacity-60">{countInList(list.id)}</span>
+          </button>
+        {/each}
+      </div>
       <button
         onclick={() => (showDone = !showDone)}
         aria-label="Concluídos"
         title="Concluídos"
-        class="flex h-7 w-7 items-center justify-center rounded-full transition {showDone
+        class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition {showDone
           ? 'bg-brand text-white'
           : 'border border-line text-ink/70 hover:bg-hover'}"
       >
@@ -536,24 +553,6 @@
           <path d="m8.5 12.5 2.5 2.5 4.5-5" stroke-linecap="round" stroke-linejoin="round" />
         </svg>
       </button>
-    </div>
-
-    <div class="flex flex-wrap items-center gap-1.5 border-b border-line px-3 py-2">
-      {#each lists as list (list.id)}
-        <button
-          onclick={() => {
-            selectedList = list.id
-            showDone = false
-          }}
-          oncontextmenu={(event) => openChipMenu(event, list)}
-          class="rounded-full px-2.5 py-1 text-xs transition {selectedList === list.id
-            ? 'bg-brand text-white'
-            : 'border border-line text-ink/80 hover:bg-hover'}"
-        >
-          {list.name}
-          <span class="ml-1 opacity-60">{countInList(list.id)}</span>
-        </button>
-      {/each}
     </div>
     <ul class="min-h-0 flex-1 overflow-y-auto">
       {#each filteredChats as chat (chat.id)}
