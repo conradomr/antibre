@@ -41,6 +41,7 @@
   let fileInput = $state(null)
   let attachment = $state(null) // { file, name, preview }
   let reacting = $state(null) // id da mensagem com a paleta aberta
+  let replyTarget = $state(null) // mensagem sendo respondida
   let messageMenu = $state(null) // { id, x, y }
   let chatMenu = $state(null) // { chatId, x, y }
   let labelMenu = $state(null) // { chatId, x, y, label, color }
@@ -185,6 +186,7 @@
 
   async function selectChat(chatID) {
     active = chatID
+    replyTarget = null
     clearInterval(messagesTimer)
     await loadMessages()
     messagesTimer = setInterval(loadMessages, 3000)
@@ -232,8 +234,10 @@
     }
 
     draft = ''
+    const replyTo = replyTarget?.id
     try {
-      await sendMessage(active, text)
+      await sendMessage(active, text, replyTo)
+      replyTarget = null
       await loadMessages()
       await loadChats()
       scrollToEnd()
@@ -284,7 +288,7 @@
 
   function openMessageMenu(event, message) {
     event.preventDefault()
-    messageMenu = { id: message.id, ...menuPosition(event, 150, 70) }
+    messageMenu = { id: message.id, ...menuPosition(event, 170, 112) }
     chatMenu = null
     labelMenu = null
     listMenu = null
@@ -519,6 +523,24 @@
       hour: '2-digit',
       minute: '2-digit',
     })
+  }
+
+  // Resumo curto de uma mensagem, para citações e prévias.
+  function messageSnippet(message) {
+    if (!message) return ''
+    if (message.text) return message.text
+    switch (message.mediaKind) {
+      case 'sticker':
+        return '[figurinha]'
+      case 'audio':
+        return '[áudio]'
+      case 'video':
+        return '[vídeo]'
+      case 'document':
+        return '[documento]'
+      default:
+        return message.hasMedia ? '[imagem]' : '[mensagem]'
+    }
   }
 
   // Horário curto na lista de conversas: hora hoje, "Ontem", data depois.
@@ -804,6 +826,22 @@
                     {message.senderName}
                   </p>
                 {/if}
+                {#if message.replyTo}
+                  <div
+                    class="mb-1 rounded-[8px] px-2 py-1 text-[11px] leading-snug {message.fromMe
+                      ? 'bg-black/20 text-white/75'
+                      : 'bg-ink/5 text-muted'}"
+                  >
+                    <p
+                      class="truncate font-semibold {message.fromMe
+                        ? 'text-white/90'
+                        : 'text-brand'}"
+                    >
+                      {message.replyAuthor || 'Mensagem'}
+                    </p>
+                    <p class="line-clamp-2">{message.replyPreview || '[mídia]'}</p>
+                  </div>
+                {/if}
                 {#if message.hasMedia && message.mime?.startsWith('image/') && message.mediaKind !== 'gif'}
                   <a
                     href={`/api/media?id=${encodeURIComponent(message.id)}`}
@@ -971,6 +1009,26 @@
       </div>
 
       <form onsubmit={submit} class="border-t border-line bg-panel p-3">
+        {#if replyTarget}
+          <div
+            class="mx-auto mb-2 flex max-w-2xl items-start gap-2 rounded-[10px] border border-line bg-field px-3 py-2 text-xs"
+          >
+            <div class="min-w-0 flex-1">
+              <p class="truncate font-semibold text-brand">
+                {replyTarget.fromMe ? 'Você' : replyTarget.senderName}
+              </p>
+              <p class="mt-0.5 line-clamp-1 text-muted">{messageSnippet(replyTarget)}</p>
+            </div>
+            <button
+              type="button"
+              onclick={() => (replyTarget = null)}
+              aria-label="Cancelar resposta"
+              class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-muted transition hover:bg-hover hover:text-ink"
+            >
+              ×
+            </button>
+          </div>
+        {/if}
         {#if attachment}
           <div
             class="mx-auto mb-2 flex max-w-2xl items-center gap-2 rounded-lg border border-line bg-field px-3 py-1.5 text-xs"
@@ -1053,11 +1111,32 @@
   {#if messageMenu}
     <!-- ações da mensagem (botão direito) -->
     <div
-      class="fixed z-50 w-36 rounded-xl border border-line bg-panel py-1 shadow-lg"
+      class="fixed z-50 w-40 rounded-xl border border-line bg-panel py-1 shadow-lg"
       style="left: {messageMenu.x}px; top: {messageMenu.y}px"
       role="menu"
       onclick={(event) => event.stopPropagation()}
     >
+      <button
+        onclick={() => {
+          replyTarget = messages.find((item) => item.id === messageMenu.id) ?? null
+          messageMenu = null
+        }}
+        class="flex w-full items-center gap-2 px-3 py-2 text-left text-sm transition hover:bg-hover"
+      >
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          class="h-4 w-4 text-muted"
+        >
+          <path d="M9 7 4 12l5 5" />
+          <path d="M4 12h9a6 6 0 0 1 6 6v1" />
+        </svg>
+        Responder
+      </button>
       <button
         onclick={() => {
           reacting = messageMenu.id
@@ -1324,6 +1403,9 @@
   onpointerdown={primeAudio}
   onkeydown={(event) => {
     primeAudio()
-    if (event.key === 'Escape') closeMenus()
+    if (event.key === 'Escape') {
+      replyTarget = null
+      closeMenus()
+    }
   }}
 />

@@ -249,6 +249,10 @@ func (a *App) onMessage(event *events.Message) {
 		Text:       text,
 		Status:     status,
 	}
+	if contextInfo := messageContextInfo(event.Message); contextInfo != nil && contextInfo.GetStanzaID() != "" {
+		message.ReplyTo = contextInfo.GetStanzaID()
+		message.ReplyAuthor, message.ReplyPreview = a.replyMeta(a.ctx, message.ReplyTo, contextInfo)
+	}
 	if err := a.insertMessage(a.ctx, message); err != nil {
 		log.Printf("gravar mensagem: %v", err)
 		return
@@ -647,4 +651,38 @@ func extractText(message *waE2E.Message) string {
 		return strings.TrimSpace("[contato] " + contact.GetDisplayName())
 	}
 	return ""
+}
+
+// replyMeta descreve a mensagem citada: autor e trecho do texto.
+func (a *App) replyMeta(ctx context.Context, id string, contextInfo *waE2E.ContextInfo) (author, preview string) {
+	var senderName, text string
+	err := a.db.QueryRowContext(ctx,
+		`SELECT sender_name, text FROM messages WHERE id = $1`, id).Scan(&senderName, &text)
+	if err == nil {
+		if strings.TrimSpace(text) == "" {
+			text = "[mídia]"
+		}
+		return senderName, truncate(text, 120)
+	}
+
+	if quoted := contextInfo.GetQuotedMessage(); quoted != nil {
+		preview = extractText(quoted)
+	}
+	if jid, err := types.ParseJID(contextInfo.GetParticipant()); err == nil {
+		if a.client != nil && a.client.Store.ID != nil && jid.User == a.client.Store.ID.User {
+			author = "Você"
+		} else {
+			author = jid.User
+		}
+	}
+	return author, truncate(preview, 120)
+}
+
+// truncate achata espaços e corta o texto no limite de caracteres.
+func truncate(text string, limit int) string {
+	runes := []rune(strings.Join(strings.Fields(text), " "))
+	if len(runes) <= limit {
+		return string(runes)
+	}
+	return string(runes[:limit]) + "…"
 }

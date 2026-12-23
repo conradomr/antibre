@@ -520,8 +520,9 @@ func (a *App) handleMessages(w http.ResponseWriter, r *http.Request) {
 
 func (a *App) handleSend(w http.ResponseWriter, r *http.Request) {
 	var request struct {
-		Chat string `json:"chat"`
-		Text string `json:"text"`
+		Chat    string `json:"chat"`
+		Text    string `json:"text"`
+		ReplyTo string `json:"replyTo"`
 	}
 	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxSendBody))
 	if err := decoder.Decode(&request); err != nil {
@@ -550,6 +551,21 @@ func (a *App) handleSend(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	outgoing := &waE2E.Message{Conversation: &text}
+	var quoted *quotedMessage
+	if request.ReplyTo != "" {
+		quoted = a.quotedMessage(r.Context(), request.Chat, request.ReplyTo)
+	}
+	if quoted != nil {
+		quoteID, quoteSender, quoteText := quoted.ID, quoted.Sender, quoted.Text
+		outgoing = &waE2E.Message{ExtendedTextMessage: &waE2E.ExtendedTextMessage{
+			Text: &text,
+			ContextInfo: &waE2E.ContextInfo{
+				StanzaID:      &quoteID,
+				Participant:   &quoteSender,
+				QuotedMessage: &waE2E.Message{Conversation: &quoteText},
+			},
+		}}
+	}
 	response, err := a.client.SendMessage(r.Context(), jid, outgoing)
 	if err != nil {
 		log.Printf("enviar mensagem: %v", err)
@@ -574,6 +590,11 @@ func (a *App) handleSend(w http.ResponseWriter, r *http.Request) {
 		TS:         ts,
 		Text:       text,
 		Status:     "sent",
+	}
+	if quoted != nil {
+		message.ReplyTo = quoted.ID
+		message.ReplyAuthor = quoted.SenderName
+		message.ReplyPreview = truncate(quoted.Text, 120)
 	}
 	if err := a.insertMessage(r.Context(), message); err != nil {
 		log.Printf("gravar mensagem enviada: %v", err)

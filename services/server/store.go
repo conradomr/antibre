@@ -19,19 +19,22 @@ ON CONFLICT (id) DO UPDATE SET
 }
 
 type Message struct {
-	ID         string     `json:"id"`
-	Chat       string     `json:"chat"`
-	Sender     string     `json:"sender"`
-	SenderName string     `json:"senderName"`
-	FromMe     bool       `json:"fromMe"`
-	TS         int64      `json:"ts"`
-	Text       string     `json:"text"`
-	Status     string     `json:"status,omitempty"`
-	HasMedia   bool       `json:"hasMedia"`
-	Mime       string     `json:"mime,omitempty"`
-	MediaKind  string     `json:"mediaKind,omitempty"`
-	FileName   string     `json:"fileName,omitempty"`
-	Reactions  []Reaction `json:"reactions,omitempty"`
+	ID           string     `json:"id"`
+	Chat         string     `json:"chat"`
+	Sender       string     `json:"sender"`
+	SenderName   string     `json:"senderName"`
+	FromMe       bool       `json:"fromMe"`
+	TS           int64      `json:"ts"`
+	Text         string     `json:"text"`
+	Status       string     `json:"status,omitempty"`
+	HasMedia     bool       `json:"hasMedia"`
+	Mime         string     `json:"mime,omitempty"`
+	MediaKind    string     `json:"mediaKind,omitempty"`
+	FileName     string     `json:"fileName,omitempty"`
+	ReplyTo      string     `json:"replyTo,omitempty"`
+	ReplyAuthor  string     `json:"replyAuthor,omitempty"`
+	ReplyPreview string     `json:"replyPreview,omitempty"`
+	Reactions    []Reaction `json:"reactions,omitempty"`
 }
 
 type Reaction struct {
@@ -42,11 +45,12 @@ type Reaction struct {
 
 func (a *App) insertMessage(ctx context.Context, message Message) error {
 	_, err := a.db.ExecContext(ctx, `
-INSERT INTO messages (id, chat, sender, sender_name, from_me, ts, text, status)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+INSERT INTO messages (id, chat, sender, sender_name, from_me, ts, text, status,
+                      reply_to, reply_author, reply_preview)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 ON CONFLICT (id) DO NOTHING`,
 		message.ID, message.Chat, message.Sender, message.SenderName, message.FromMe, message.TS,
-		message.Text, message.Status)
+		message.Text, message.Status, message.ReplyTo, message.ReplyAuthor, message.ReplyPreview)
 	return err
 }
 
@@ -256,6 +260,27 @@ func (a *App) setChatArchived(ctx context.Context, chatID string, archived bool)
 	return affected > 0, err
 }
 
+type quotedMessage struct {
+	ID         string
+	Sender     string
+	SenderName string
+	Text       string
+	FromMe     bool
+}
+
+// quotedMessage carrega a mensagem citada (da mesma conversa).
+func (a *App) quotedMessage(ctx context.Context, chatID, messageID string) *quotedMessage {
+	var quoted quotedMessage
+	err := a.db.QueryRowContext(ctx, `
+SELECT id, sender, sender_name, text, from_me FROM messages WHERE id = $1 AND chat = $2`,
+		messageID, chatID).
+		Scan(&quoted.ID, &quoted.Sender, &quoted.SenderName, &quoted.Text, &quoted.FromMe)
+	if err != nil {
+		return nil
+	}
+	return &quoted
+}
+
 type UserProfile struct {
 	Name      string `json:"name"`
 	Nickname  string `json:"nickname"`
@@ -354,7 +379,8 @@ func (a *App) listMessages(ctx context.Context, chatID string, limit int) ([]Mes
 	// para a ordem cronológica de exibição.
 	rows, err := a.db.QueryContext(ctx, `
 SELECT m.id, m.chat, m.sender, m.sender_name, m.from_me, m.ts, m.text, m.status,
-       COALESCE(md.mime, ''), COALESCE(md.kind, ''), COALESCE(md.file_name, '')
+       COALESCE(md.mime, ''), COALESCE(md.kind, ''), COALESCE(md.file_name, ''),
+       m.reply_to, m.reply_author, m.reply_preview
 FROM messages m LEFT JOIN media md ON md.id = m.id
 WHERE m.chat = $1 ORDER BY m.ts DESC, m.seq DESC LIMIT $2`, chatID, limit)
 	if err != nil {
@@ -367,7 +393,8 @@ WHERE m.chat = $1 ORDER BY m.ts DESC, m.seq DESC LIMIT $2`, chatID, limit)
 		var message Message
 		if err := rows.Scan(&message.ID, &message.Chat, &message.Sender, &message.SenderName,
 			&message.FromMe, &message.TS, &message.Text, &message.Status,
-			&message.Mime, &message.MediaKind, &message.FileName); err != nil {
+			&message.Mime, &message.MediaKind, &message.FileName,
+			&message.ReplyTo, &message.ReplyAuthor, &message.ReplyPreview); err != nil {
 			return nil, err
 		}
 		message.HasMedia = message.Mime != ""

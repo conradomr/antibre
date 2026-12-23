@@ -63,7 +63,8 @@ export const saveProfile = (data) => postJSON('/api/profile', data)
 export const fetchMessages = (chat, limit = 200) =>
   request(`/api/messages?chat=${encodeURIComponent(chat)}&limit=${limit}`)
 
-export const sendMessage = (chat, text) => postJSON('/api/send', { chat, text })
+export const sendMessage = (chat, text, replyTo) =>
+  postJSON('/api/send', { chat, text, ...(replyTo ? { replyTo } : {}) })
 
 export const reactTo = (chat, messageId, emoji) => postJSON('/api/react', { chat, messageId, emoji })
 
