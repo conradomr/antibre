@@ -335,11 +335,13 @@ ORDER BY last_ts DESC LIMIT $1`, limit)
 }
 
 func (a *App) listMessages(ctx context.Context, chatID string, limit int) ([]Message, error) {
+	// as mais recentes primeiro (LIMIT corta o fim da conversa), depois inverte
+	// para a ordem cronológica de exibição.
 	rows, err := a.db.QueryContext(ctx, `
 SELECT m.id, m.chat, m.sender, m.sender_name, m.from_me, m.ts, m.text, m.status,
        COALESCE(md.mime, ''), COALESCE(md.kind, ''), COALESCE(md.file_name, '')
 FROM messages m LEFT JOIN media md ON md.id = m.id
-WHERE m.chat = $1 ORDER BY m.ts ASC, m.seq ASC LIMIT $2`, chatID, limit)
+WHERE m.chat = $1 ORDER BY m.ts DESC, m.seq DESC LIMIT $2`, chatID, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -358,6 +360,9 @@ WHERE m.chat = $1 ORDER BY m.ts ASC, m.seq ASC LIMIT $2`, chatID, limit)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
+	}
+	for i, j := 0, len(messages)-1; i < j; i, j = i+1, j-1 {
+		messages[i], messages[j] = messages[j], messages[i]
 	}
 	if err := a.attachReactions(ctx, messages); err != nil {
 		return nil, err

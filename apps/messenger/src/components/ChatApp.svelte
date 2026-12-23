@@ -512,6 +512,7 @@
       </svg>
     {/if}
   {/snippet}
+
   <aside
     class="flex shrink-0 flex-col bg-panel"
     style="width: {sideWidth}px"
