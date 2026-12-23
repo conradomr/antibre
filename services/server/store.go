@@ -84,11 +84,12 @@ type Chat struct {
 	Labels   []ChatLabel `json:"labels"`
 	ListID   int64       `json:"listId"`
 	Done     bool        `json:"done"`
+	Archived bool        `json:"archived"`
 }
 
 func (a *App) listChats(ctx context.Context, limit int) ([]Chat, error) {
 	rows, err := a.db.QueryContext(ctx,
-		`SELECT id, name, last_text, last_ts, avatar_data IS NOT NULL, COALESCE(list_id, 0), done
+		`SELECT id, name, last_text, last_ts, avatar_data IS NOT NULL, COALESCE(list_id, 0), done, archived
 		 FROM chats ORDER BY last_ts DESC, id ASC LIMIT $1`, limit)
 	if err != nil {
 		return nil, err
@@ -100,7 +101,7 @@ func (a *App) listChats(ctx context.Context, limit int) ([]Chat, error) {
 	for rows.Next() {
 		var chat Chat
 		if err := rows.Scan(&chat.ID, &chat.Name, &chat.LastText, &chat.LastTS, &chat.Avatar,
-			&chat.ListID, &chat.Done); err != nil {
+			&chat.ListID, &chat.Done, &chat.Archived); err != nil {
 			return nil, err
 		}
 		chat.Labels = []ChatLabel{}
@@ -213,10 +214,12 @@ func (a *App) assignChatList(ctx context.Context, chatID string, listID int64) (
 }
 
 // assignMineOnSend põe a conversa em "Meus" a cada mensagem enviada.
+// Enviar também desarquiva: arquivado só volta assim ou pelo desarquivar explícito.
 func (a *App) assignMineOnSend(ctx context.Context, chatID string) {
 	_, err := a.db.ExecContext(ctx, `
 UPDATE chats SET list_id = (SELECT id FROM chat_lists WHERE name = 'Meus' AND fixed LIMIT 1),
-                 done = FALSE
+                 done = FALSE,
+                 archived = FALSE
 WHERE id = $1`, chatID)
 	if err != nil {
 		log.Printf("mover conversa para Meus: %v", err)
@@ -224,9 +227,10 @@ WHERE id = $1`, chatID)
 }
 
 // reopenChatOnIncoming tira do concluído: mensagem recebida volta para a Entrada.
+// Conversa arquivada fica intocada.
 func (a *App) reopenChatOnIncoming(ctx context.Context, chatID string) {
 	_, err := a.db.ExecContext(ctx,
-		`UPDATE chats SET done = FALSE, list_id = NULL WHERE id = $1 AND done`, chatID)
+		`UPDATE chats SET done = FALSE, list_id = NULL WHERE id = $1 AND done AND NOT archived`, chatID)
 	if err != nil {
 		log.Printf("reabrir conversa: %v", err)
 	}
@@ -234,6 +238,17 @@ func (a *App) reopenChatOnIncoming(ctx context.Context, chatID string) {
 
 func (a *App) setChatDone(ctx context.Context, chatID string, done bool) (bool, error) {
 	result, err := a.db.ExecContext(ctx, `UPDATE chats SET done = $2 WHERE id = $1`, chatID, done)
+	if err != nil {
+		return false, err
+	}
+	affected, err := result.RowsAffected()
+	return affected > 0, err
+}
+
+// setChatArchived arquiva ou desarquiva uma conversa.
+func (a *App) setChatArchived(ctx context.Context, chatID string, archived bool) (bool, error) {
+	result, err := a.db.ExecContext(ctx,
+		`UPDATE chats SET archived = $2 WHERE id = $1`, chatID, archived)
 	if err != nil {
 		return false, err
 	}

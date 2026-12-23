@@ -66,6 +66,7 @@ func (a *App) router() http.Handler {
 	mux.HandleFunc("POST /api/send-media", a.requireAuth(a.handleSendMedia))
 	mux.HandleFunc("POST /api/react", a.requireAuth(a.handleReact))
 	mux.HandleFunc("POST /api/done", a.requireAuth(a.handleDone))
+	mux.HandleFunc("POST /api/archive", a.requireAuth(a.handleArchive))
 
 	// frontend compilado, se existir
 	if _, err := os.Stat(a.cfg.WebDir); err == nil {
@@ -723,6 +724,32 @@ func (a *App) handleDone(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	found, err := a.setChatDone(r.Context(), request.Chat, request.Done)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	if !found {
+		http.Error(w, "conversa não encontrada", http.StatusNotFound)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+// handleArchive arquiva ou desarquiva uma conversa.
+func (a *App) handleArchive(w http.ResponseWriter, r *http.Request) {
+	var request struct {
+		Chat     string `json:"chat"`
+		Archived bool   `json:"archived"`
+	}
+	if !decodeJSON(w, r, &request) {
+		return
+	}
+	request.Chat = strings.TrimSpace(request.Chat)
+	if request.Chat == "" {
+		http.Error(w, "chat é obrigatório", http.StatusBadRequest)
+		return
+	}
+	found, err := a.setChatArchived(r.Context(), request.Chat, request.Archived)
 	if err != nil {
 		serverError(w, err)
 		return

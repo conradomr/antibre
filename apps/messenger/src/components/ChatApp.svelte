@@ -7,6 +7,7 @@
     sendMedia,
     reactTo,
     setDone,
+    archiveChat,
     addLabel,
     removeLabel,
     fetchLists,
@@ -46,6 +47,7 @@
   let lists = $state([])
   let selectedList = $state(0) // id da lista selecionada (0 até carregar)
   let showDone = $state(false) // visão de concluídos
+  let showArchived = $state(false) // visão de arquivados
   let listMenu = $state(null) // { chatId, x, y }
   let chipMenu = $state(null) // { list, x, y }
   let listEditor = $state(null) // { mode, id, name, x, y }
@@ -73,11 +75,15 @@
       if (id === entradaId) result = chats.filter((chat) => !chat.listId || chat.listId === id)
       else result = chats.filter((chat) => chat.listId === id)
     }
-    return result.filter((chat) => !chat.done)
+    return result.filter((chat) => !chat.done && !chat.archived)
   }
 
   const filteredChats = $derived.by(() => {
-    let result = showDone ? chats.filter((chat) => chat.done) : chatsInList(selectedList)
+    let result = showArchived
+      ? chats.filter((chat) => chat.archived)
+      : showDone
+        ? chats.filter((chat) => chat.done && !chat.archived)
+        : chatsInList(selectedList)
     const term = search.trim().toLowerCase()
     if (term) {
       result = result.filter(
@@ -321,7 +327,7 @@
 
   function openChatMenu(event, chat) {
     event.preventDefault()
-    chatMenu = { chatId: chat.id, ...menuPosition(event, 180, 120) }
+    chatMenu = { chatId: chat.id, ...menuPosition(event, 180, 176) }
     labelMenu = null
   }
 
@@ -407,6 +413,18 @@
         if (done) chime()
         else doneTone()
       }
+    } catch (err) {
+      error = err.message
+    }
+  }
+
+  async function toggleArchived() {
+    if (!chatMenu || !menuChat) return
+    const { id, archived } = menuChat
+    try {
+      await archiveChat(id, !archived)
+      chats = chats.map((chat) => (chat.id === id ? { ...chat, archived: !archived } : chat))
+      chatMenu = null
     } catch (err) {
       error = err.message
     }
@@ -626,7 +644,10 @@
         {/each}
       </div>
       <button
-        onclick={() => (showDone = !showDone)}
+        onclick={() => {
+          showDone = !showDone
+          showArchived = false
+        }}
         aria-label="Concluídos"
         title="Concluídos"
         class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition {showDone
@@ -636,6 +657,24 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-4 w-4">
           <circle cx="12" cy="12" r="9" />
           <path d="m8.5 12.5 2.5 2.5 4.5-5" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+      </button>
+      <button
+        onclick={() => {
+          showArchived = !showArchived
+          showDone = false
+        }}
+        aria-label="Arquivados"
+        title="Arquivados"
+        aria-pressed={showArchived}
+        class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition {showArchived
+          ? 'bg-brand text-white'
+          : 'border border-line text-ink/70 hover:bg-hover'}"
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-4 w-4">
+          <rect x="3" y="4" width="18" height="4" rx="1" />
+          <path d="M5 8v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8" />
+          <path d="M10 12h4" stroke-linecap="round" />
         </svg>
       </button>
     </div>
@@ -676,9 +715,13 @@
         <li class="px-4 py-10 text-center text-xs text-muted">
           {search
             ? 'Nada encontrado.'
-            : selectedList
-              ? 'Nenhuma conversa nesta lista.'
-              : 'Nenhuma conversa ainda. Mensagens novas aparecem aqui.'}
+            : showArchived
+              ? 'Nenhuma conversa arquivada.'
+              : showDone
+                ? 'Nenhuma conversa concluída.'
+                : selectedList
+                  ? 'Nenhuma conversa nesta lista.'
+                  : 'Nenhuma conversa ainda. Mensagens novas aparecem aqui.'}
         </li>
       {/each}
     </ul>
@@ -1074,6 +1117,23 @@
           <path d="m8.5 12.5 2.5 2.5 4.5-5" stroke-linecap="round" stroke-linejoin="round" />
         </svg>
         {menuChat?.done ? 'Reabrir' : 'Concluir'}
+      </button>
+      <button
+        onclick={toggleArchived}
+        class="flex w-full items-center gap-2 px-3 py-2 text-left text-sm transition hover:bg-hover"
+      >
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          class="h-4 w-4 text-muted"
+        >
+          <rect x="3" y="4" width="18" height="4" rx="1" />
+          <path d="M5 8v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8" />
+          <path d="M10 12h4" stroke-linecap="round" />
+        </svg>
+        {menuChat?.archived ? 'Desarquivar' : 'Arquivar'}
       </button>
     </div>
   {/if}

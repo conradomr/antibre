@@ -69,6 +69,8 @@ export const reactTo = (chat, messageId, emoji) => postJSON('/api/react', { chat
 
 export const setDone = (chat, done) => postJSON('/api/done', { chat, done })
 
+export const archiveChat = (chat, archived) => postJSON('/api/archive', { chat, archived })
+
 // Envia arquivo (foto, vídeo, áudio ou documento) via multipart.
 export async function sendMedia(chat, file, caption = '') {
   const form = new FormData()
