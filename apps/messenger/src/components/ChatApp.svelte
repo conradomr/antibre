@@ -717,7 +717,6 @@
                 <span class="truncate text-sm font-medium text-ink">{chat.name || chat.id}</span>
                 <span class="shrink-0 text-[11px] text-muted">{formatWhen(chat.lastTs)}</span>
               </span>
-              <span class="block truncate text-xs text-muted">{chat.lastText}</span>
               {#if chat.labels?.length}
                 <span class="mt-1 flex flex-wrap gap-1">
                   {#each chat.labels as tag (tag.id)}
@@ -730,6 +729,7 @@
                   {/each}
                 </span>
               {/if}
+              <span class="mt-0.5 block truncate text-xs text-muted">{chat.lastText}</span>
             </span>
           </button>
         </li>
