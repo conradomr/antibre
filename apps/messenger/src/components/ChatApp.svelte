@@ -759,6 +759,13 @@
               prev.fromMe === message.fromMe &&
               prev.sender === message.sender &&
               message.ts - prev.ts < 300}
+            {@const next = messages[i + 1]}
+            {@const lastOfGroup =
+              !next ||
+              !sameDay(next.ts, message.ts) ||
+              next.fromMe !== message.fromMe ||
+              next.sender !== message.sender ||
+              next.ts - message.ts >= 300}
             {#if showDate}
               <div class="my-3 flex justify-center">
                 <span class="rounded-full bg-hover px-3 py-0.5 text-[11px] text-muted">
@@ -767,8 +774,8 @@
               </div>
             {/if}
             <div
-              class="flex items-center gap-1 {message.fromMe ? 'justify-end' : 'justify-start'} {grouped
-                ? ''
+              class="flex items-end gap-1 {message.fromMe ? 'justify-end' : 'justify-start'} {grouped
+                ? 'mt-0.5'
                 : 'mt-2'}"
               oncontextmenu={(event) => openMessageMenu(event, message)}
             >
@@ -784,12 +791,18 @@
               </div>
             {:else}
               <div
-                class="max-w-[85%] rounded-2xl px-3 py-1.5 text-sm md:max-w-[560px] {message.fromMe
-                  ? 'rounded-br-md bg-brand text-white'
-                  : 'rounded-bl-md border border-line bg-raised text-ink'}"
+                class="max-w-[85%] rounded-[16px] p-1.5 text-sm md:max-w-[560px] {message.fromMe
+                  ? 'bg-brand text-white'
+                  : 'bg-raised text-ink shadow-[0_1px_1px_rgb(0_0_0/0.06)]'} {lastOfGroup
+                  ? message.fromMe
+                    ? 'rounded-br-[4px]'
+                    : 'rounded-bl-[4px]'
+                  : ''}"
               >
                 {#if !message.fromMe && !grouped}
-                  <p class="mb-0.5 text-[11px] font-semibold text-brand">{message.senderName}</p>
+                  <p class="mb-0.5 truncate px-1.5 text-[11px] font-semibold text-brand">
+                    {message.senderName}
+                  </p>
                 {/if}
                 {#if message.hasMedia && message.mime?.startsWith('image/') && message.mediaKind !== 'gif'}
                   <a
@@ -802,7 +815,7 @@
                       src={`/api/media?id=${encodeURIComponent(message.id)}`}
                       alt="Imagem"
                       loading="lazy"
-                      class="max-h-72 w-auto max-w-full rounded-lg object-cover"
+                      class="max-h-72 w-auto max-w-full rounded-[10px] object-cover"
                     />
                   </a>
                 {/if}
@@ -814,14 +827,14 @@
                       muted
                       playsinline
                       src={`/api/media?id=${encodeURIComponent(message.id)}`}
-                      class="mb-1 max-h-72 max-w-full rounded-lg bg-black"
+                      class="mb-1 max-h-72 max-w-full rounded-[10px] bg-black"
                     ></video>
                   {:else}
                     <video
                       controls
                       preload="metadata"
                       src={`/api/media?id=${encodeURIComponent(message.id)}`}
-                      class="mb-1 max-h-72 max-w-full rounded-lg bg-black"
+                      class="mb-1 max-h-72 max-w-full rounded-[10px] bg-black"
                     ></video>
                   {/if}
                 {/if}
@@ -838,14 +851,14 @@
                     src={`/api/media?id=${encodeURIComponent(message.id)}`}
                     alt="GIF"
                     loading="lazy"
-                    class="mb-1 max-h-72 w-auto max-w-full rounded-lg"
+                    class="mb-1 max-h-72 w-auto max-w-full rounded-[10px]"
                   />
                 {/if}
                 {#if message.hasMedia && message.mediaKind === 'document'}
                   <a
                     href={`/api/media?id=${encodeURIComponent(message.id)}`}
                     download={message.fileName || undefined}
-                    class="mb-1 flex items-center gap-2 rounded-lg border border-line bg-ink/5 px-2.5 py-2 text-xs transition hover:bg-ink/10"
+                    class="mb-1 flex items-center gap-2 rounded-[10px] border border-line bg-ink/5 px-2.5 py-2 text-xs transition hover:bg-ink/10"
                   >
                     <svg
                       viewBox="0 0 24 24"
@@ -870,7 +883,7 @@
                   </a>
                 {/if}
                 {#if message.text}
-                  <p class="whitespace-pre-wrap break-words">
+                  <p class="whitespace-pre-wrap break-words px-1.5 py-0.5">
                     {#each linkify(message.text) as part}
                       {#if part.href}
                         <a
@@ -887,15 +900,24 @@
                         {part.text}
                       {/if}
                     {/each}
+                    <!-- horário flutua no fim da última linha, como nos mensageiros -->
+                    <span
+                      class="float-right ml-2 mt-[5px] inline-flex items-center gap-0.5 text-[10px] leading-none {message.fromMe
+                        ? 'text-white/65'
+                        : 'text-muted'}"
+                    >
+                      {formatTime(message.ts)}{@render statusTicks(message)}
+                    </span>
+                  </p>
+                {:else}
+                  <p
+                    class="px-1.5 pb-0.5 pt-0.5 text-right text-[10px] {message.fromMe
+                      ? 'text-white/65'
+                      : 'text-muted'}"
+                  >
+                    {formatTime(message.ts)}{@render statusTicks(message)}
                   </p>
                 {/if}
-                <p
-                  class="mt-0.5 text-right text-[10px] {message.fromMe
-                    ? 'text-white/60'
-                    : 'text-muted'}"
-                >
-                  {formatTime(message.ts)}{@render statusTicks(message)}
-                </p>
               </div>
             {/if}
             </div>
