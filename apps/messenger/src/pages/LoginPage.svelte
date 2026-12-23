@@ -1,5 +1,4 @@
 <script>
-  import ThemeToggle from '../components/ThemeToggle.svelte'
   import { login, setup } from '../lib/api.js'
 
   let { needsSetup = false, onLoggedIn } = $props()
@@ -29,7 +28,6 @@
   onsubmit={submit}
   class="relative w-full max-w-sm rounded-2xl border border-line bg-panel p-8 shadow-sm"
 >
-  <ThemeToggle class="absolute right-3 top-3" />
 
   <div class="mb-6 flex flex-col items-center gap-2 text-center">
     <img src="/icon.png" alt="" class="h-14 w-14 rounded-full" />

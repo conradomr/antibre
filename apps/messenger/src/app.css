@@ -51,6 +51,43 @@
   --danger: #f2827a;
 }
 
+/* Cores de destaque alternativas (verde é o padrão, sem atributo). */
+html[data-accent='blue'] {
+  --brand: #2b4f8a;
+  --brand-strong: #234073;
+  --brand-soft: #d9e2f0;
+}
+
+html.dark[data-accent='blue'] {
+  --brand: #4a6fb0;
+  --brand-strong: #5b7fc4;
+  --brand-soft: #25314a;
+}
+
+html[data-accent='red'] {
+  --brand: #8a2f2b;
+  --brand-strong: #72251f;
+  --brand-soft: #f0dcd9;
+}
+
+html.dark[data-accent='red'] {
+  --brand: #b0493f;
+  --brand-strong: #c05a4f;
+  --brand-soft: #3a2422;
+}
+
+html[data-accent='purple'] {
+  --brand: #5c3a78;
+  --brand-strong: #4a2c62;
+  --brand-soft: #e8ddf1;
+}
+
+html.dark[data-accent='purple'] {
+  --brand: #7a549e;
+  --brand-strong: #8a63ae;
+  --brand-soft: #32253f;
+}
+
 /* Scrollbars discretas no tom do tema. */
 * {
   scrollbar-width: thin;

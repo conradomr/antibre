@@ -4,10 +4,11 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <script>
-      // Aplica o tema salvo antes de renderizar (padrão: escuro).
+      // Aplica a cor de destaque salva antes de renderizar.
       try {
-        if (localStorage.getItem('antibre-theme') === 'light') {
-          document.documentElement.classList.remove('dark')
+        const accent = localStorage.getItem('antibre-accent')
+        if (accent && accent !== 'green') {
+          document.documentElement.setAttribute('data-accent', accent)
         }
       } catch {}
     </script>

@@ -4,10 +4,10 @@
   import ChatApp from '../components/ChatApp.svelte'
   import ProfileEditor from '../components/ProfileEditor.svelte'
   import QrCode from '../components/QrCode.svelte'
-  import ThemeToggle from '../components/ThemeToggle.svelte'
   import { fetchProfile, fetchStatus, logout, whatsappLogout } from '../lib/api.js'
   import { subscribeQR } from '../lib/sse.js'
   import { nextWallpaper, wallpaperLabel } from '../lib/wallpapers.js'
+  import { accentLabel, applyAccent, nextAccent } from '../lib/accents.js'
 
   let { user = '', onLoggedOut } = $props()
 
@@ -18,11 +18,14 @@
   let editingProfile = $state(false)
   let profile = $state({ name: user, nickname: '', hasAvatar: false })
   let wallpaper = $state('none')
+  let accent = $state('green')
   let unsubscribe = null
 
   onMount(async () => {
     try {
       wallpaper = localStorage.getItem('antibre-wallpaper') || 'none'
+      accent = localStorage.getItem('antibre-accent') || 'green'
+      applyAccent(accent)
     } catch {}
     try {
       const status = await fetchStatus()
@@ -42,6 +45,14 @@
     wallpaper = nextWallpaper(wallpaper)
     try {
       localStorage.setItem('antibre-wallpaper', wallpaper)
+    } catch {}
+  }
+
+  function cycleAccent() {
+    accent = nextAccent(accent)
+    applyAccent(accent)
+    try {
+      localStorage.setItem('antibre-accent', accent)
     } catch {}
   }
 
@@ -182,6 +193,23 @@
       <div class="mt-auto flex flex-col items-center gap-2">
         <button
           type="button"
+          onclick={cycleAccent}
+          aria-label="Trocar cor de destaque"
+          title="Cor de destaque: {accentLabel(accent)}"
+          class="flex h-8 w-8 items-center justify-center rounded-lg border border-line text-ink/70 transition hover:bg-hover hover:text-ink"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-4 w-4">
+            <path
+              d="M12 3a9 9 0 1 0 0 18h1.5a2.5 2.5 0 0 0 0-5H13a2 2 0 0 1 0-4h4a3 3 0 0 0 3-3c0-3.3-3.6-6-8-6z"
+              stroke-linejoin="round"
+            />
+            <circle cx="7.5" cy="10.5" r="1" />
+            <circle cx="10" cy="7" r="1" />
+            <circle cx="14.5" cy="7.5" r="1" />
+          </svg>
+        </button>
+        <button
+          type="button"
           onclick={cycleWallpaper}
           aria-label="Trocar papel de parede do chat"
           title="Papel de parede: {wallpaperLabel(wallpaper)}"
@@ -193,7 +221,6 @@
             <path d="m21 16-5-5L6 20" stroke-linecap="round" stroke-linejoin="round" />
           </svg>
         </button>
-        <ThemeToggle />
       </div>
     </nav>
 
@@ -204,7 +231,6 @@
     <section
       class="relative w-full max-w-md rounded-2xl border border-line bg-panel p-8 text-center shadow-sm"
     >
-      <ThemeToggle class="absolute right-3 top-3" />
 
       <div class="mb-6 flex flex-col items-center gap-2">
         <img src="/icon.png" alt="" class="h-14 w-14 rounded-full" />
