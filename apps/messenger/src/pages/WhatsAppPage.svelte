@@ -19,12 +19,14 @@
   let profile = $state({ name: user, nickname: '', hasAvatar: false })
   let wallpaper = $state('none')
   let accent = $state('green')
+  let soundOn = $state(true)
   let unsubscribe = null
 
   onMount(async () => {
     try {
       wallpaper = localStorage.getItem('antibre-wallpaper') || 'none'
       accent = localStorage.getItem('antibre-accent') || 'green'
+      soundOn = localStorage.getItem('antibre-sound') !== 'off'
       applyAccent(accent)
     } catch {}
     try {
@@ -53,6 +55,13 @@
     applyAccent(accent)
     try {
       localStorage.setItem('antibre-accent', accent)
+    } catch {}
+  }
+
+  function toggleSound() {
+    soundOn = !soundOn
+    try {
+      localStorage.setItem('antibre-sound', soundOn ? 'on' : 'off')
     } catch {}
   }
 
@@ -193,6 +202,24 @@
       <div class="mt-auto flex flex-col items-center gap-2">
         <button
           type="button"
+          onclick={toggleSound}
+          aria-label={soundOn ? 'Desativar som das mensagens' : 'Ativar som das mensagens'}
+          aria-pressed={soundOn}
+          title="Som das mensagens: {soundOn ? 'ativado' : 'desativado'}"
+          class="flex h-8 w-8 items-center justify-center rounded-lg border border-line text-ink/70 transition hover:bg-hover hover:text-ink"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4">
+            <path d="M11 5 6.5 9H3v6h3.5L11 19V5z" />
+            {#if soundOn}
+              <path d="M15.5 8.5a5 5 0 0 1 0 7" />
+              <path d="M18.5 5.5a9 9 0 0 1 0 13" />
+            {:else}
+              <path d="m16 9 5 6M21 9l-5 6" />
+            {/if}
+          </svg>
+        </button>
+        <button
+          type="button"
           onclick={cycleAccent}
           aria-label="Trocar cor de destaque"
           title="Cor de destaque: {accentLabel(accent)}"
@@ -224,7 +251,7 @@
       </div>
     </nav>
 
-    <ChatApp {wallpaper} />
+    <ChatApp {wallpaper} sound={soundOn} />
   </div>
 {:else}
   <div class="flex h-dvh items-center justify-center px-4">

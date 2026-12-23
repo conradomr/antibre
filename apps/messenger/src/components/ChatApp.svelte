@@ -18,7 +18,7 @@
   import Avatar from './Avatar.svelte'
   import { WALLPAPERS } from '../lib/wallpapers.js'
 
-  let { wallpaper = 'none' } = $props()
+  let { wallpaper = 'none', sound = true } = $props()
 
   const wallpaperEntry = $derived(WALLPAPERS.find((item) => item.id === wallpaper) ?? null)
   const wallpaperStyle = $derived(
@@ -32,6 +32,8 @@
   let messages = $state([])
   let draft = $state('')
   let error = $state('')
+  let primedChats = false // não toca som na primeira carga
+  let audioCtx = null
   let search = $state('')
   let scrollEl = $state(null)
   let sideWidth = $state(640)
@@ -61,6 +63,7 @@
   const activeChat = $derived(chats.find((chat) => chat.id === active) ?? null)
 
   const entradaId = $derived(lists.find((list) => list.fixed && list.name === 'Entrada')?.id ?? 0)
+  const meusId = $derived(lists.find((list) => list.fixed && list.name === 'Meus')?.id ?? 0)
 
   // conversas visíveis numa lista; Entrada é o inbox (sem lista + entrada);
   // concluídas saem das listas normais.
@@ -101,10 +104,76 @@
 
   async function loadChats() {
     try {
+      // sons: entrada de conversa na Entrada, e qualquer movimento/mensagem no Meus
+      const beforeEntrada = new Set(chatsInList(entradaId).map((chat) => chat.id))
+      const beforeMeus = new Set(chatsInList(meusId).map((chat) => chat.id))
+      const beforeTs = new Map(chats.map((chat) => [chat.id, chat.lastTs]))
       chats = await fetchChats()
+      const enteredEntrada = chatsInList(entradaId).some((chat) => !beforeEntrada.has(chat.id))
+      const meusChats = chatsInList(meusId)
+      const enteredMeus = meusChats.some((chat) => !beforeMeus.has(chat.id))
+      // mensagem no Meus só soa se a conversa não for a que está aberta
+      const meusMessage = meusChats.some(
+        (chat) => chat.id !== active && beforeTs.has(chat.id) && chat.lastTs > beforeTs.get(chat.id),
+      )
+      if (primedChats && sound) {
+        if (enteredEntrada) chime()
+        if (enteredMeus || meusMessage) setTimeout(meusTone, enteredEntrada ? 320 : 0)
+      }
+      primedChats = true
       if (!active && chats.length > 0) selectChat(chats[0].id)
     } catch (err) {
       error = err.message
+    }
+  }
+
+  // Som curto de notificação (dois tons ascendentes), via Web Audio.
+  function primeAudio() {
+    const Ctx = window.AudioContext || window.webkitAudioContext
+    if (!Ctx) return
+    if (!audioCtx) audioCtx = new Ctx()
+    if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {})
+  }
+
+  function chime() {
+    playNotes([
+      { freq: 987.77, at: 0, dur: 0.18 },
+      { freq: 1318.51, at: 0.1, dur: 0.26 },
+    ])
+  }
+
+  // som de conclusão: dois tons descendentes
+  function doneTone() {
+    playNotes([
+      { freq: 987.77, at: 0, dur: 0.16 },
+      { freq: 659.25, at: 0.1, dur: 0.26 },
+    ])
+  }
+
+  // som do "Meus": algo chegou para você (registro mais grave, quarta ascendente)
+  function meusTone() {
+    playNotes([
+      { freq: 659.25, at: 0, dur: 0.14 },
+      { freq: 880, at: 0.08, dur: 0.22 },
+    ])
+  }
+
+  function playNotes(notes) {
+    if (!audioCtx || audioCtx.state !== 'running') return
+    const start = audioCtx.currentTime + 0.01
+    for (const note of notes) {
+      const osc = audioCtx.createOscillator()
+      const gain = audioCtx.createGain()
+      osc.type = 'sine'
+      osc.frequency.value = note.freq
+      const t0 = start + note.at
+      gain.gain.setValueAtTime(0.0001, t0)
+      gain.gain.exponentialRampToValueAtTime(0.28, t0 + 0.012)
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + note.dur)
+      osc.connect(gain)
+      gain.connect(audioCtx.destination)
+      osc.start(t0)
+      osc.stop(t0 + note.dur + 0.02)
     }
   }
 
@@ -333,6 +402,11 @@
       await setDone(id, !done)
       chats = chats.map((chat) => (chat.id === id ? { ...chat, done: !done } : chat))
       chatMenu = null
+      // concluir desce o tom; reabrir devolve a conversa à Entrada com o tom de entrada
+      if (sound) {
+        if (done) chime()
+        else doneTone()
+      }
     } catch (err) {
       error = err.message
     }
@@ -1165,7 +1239,9 @@
 
 <svelte:window
   onclick={closeMenus}
+  onpointerdown={primeAudio}
   onkeydown={(event) => {
+    primeAudio()
     if (event.key === 'Escape') closeMenus()
   }}
 />
